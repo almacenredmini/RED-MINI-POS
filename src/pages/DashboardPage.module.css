@@ -67,3 +67,11 @@
   font-size: 0.85rem;
   color: var(--text-faint);
 }
+
+/* "Hay 14 en Uriburu": lo que falta acá y se puede pedir al otro local. */
+.elsewhere {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--success);
+}

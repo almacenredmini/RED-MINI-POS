@@ -84,8 +84,11 @@ export interface WholesaleInput {
   userId: UUID | null;
 }
 
-/** Sucursal + dispositivo + secuencia propia, como los tickets del local pero con M adelante: M-ORO-F757-00012. */
-const wholesaleNumber = (storeCode: string, deviceId: string, seq: number) => `M-${storeCode}-${deviceId.slice(-4).toUpperCase()}-${String(seq).padStart(5, '0')}`;
+/**
+ * Dispositivo + secuencia propia, sin sucursal: las ventas mayoristas son del dueño, no de un local. M-F757-00012.
+ * Los tickets viejos conservan su número con sucursal (M-ORO-F757-00003).
+ */
+const wholesaleNumber = (deviceId: string, seq: number) => `M-${deviceId.slice(-4).toUpperCase()}-${String(seq).padStart(5, '0')}`;
 
 export async function saveWholesaleSale(input: WholesaleInput, existingId?: UUID): Promise<WholesaleSale> {
   const items = input.items.map((i) => ({ ...i, name: i.name.trim() })).filter((i) => i.name);
@@ -117,7 +120,7 @@ export async function saveWholesaleSale(input: WholesaleInput, existingId?: UUID
     if (previous) {
       row = { ...touchMeta(previous, deviceId), ...fields };
     } else {
-      const key = `wholesale_seq:${input.store.id}`;
+      const key = 'wholesale_seq';
       const seq = ((await getMeta<number>(key)) ?? 0) + 1;
       await setMeta(key, seq);
       row = {
@@ -125,7 +128,7 @@ export async function saveWholesaleSale(input: WholesaleInput, existingId?: UUID
         ...newMeta(deviceId),
         ...fields,
         store_id: input.store.id,
-        number: wholesaleNumber(input.store.code, deviceId, seq),
+        number: wholesaleNumber(deviceId, seq),
         occurred_at: now,
         user_id: input.userId,
         voided_at: null,
@@ -183,8 +186,9 @@ export interface WholesaleReport {
 }
 
 /** Ventas extraordinarias del período [from, to). No se mezclan con las ventas del local. */
-export async function wholesaleReport(storeId: UUID | null, from: string, to: string): Promise<WholesaleReport> {
-  const rows = (await db.wholesale_sales.where('occurred_at').between(from, to, true, false).toArray()).filter((s) => counts(s) && (!storeId || s.store_id === storeId));
+/** Un solo reporte, sin importar desde qué local se cargó: las ventas mayoristas son del dueño. */
+export async function wholesaleReport(from: string, to: string): Promise<WholesaleReport> {
+  const rows = (await db.wholesale_sales.where('occurred_at').between(from, to, true, false).toArray()).filter(counts);
   const methods = new Map<WholesaleMethod, Cents>();
   const customers = new Map<string, WholesaleReport['byCustomer'][number]>();
   const report: WholesaleReport = { tickets: rows.length, total: 0, cost: 0, paid: 0, pending: 0, byMethod: [], byCustomer: [] };

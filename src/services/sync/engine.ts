@@ -1,5 +1,6 @@
 import { db } from '@/database/db';
 import { getDeviceId, getMeta, setMeta } from '@/database/meta';
+import { OTHER_STOCK_KEY } from '@/database/repositories/otherStock';
 import { nowISO } from '@/services/id';
 import { applyRemoteChanges } from './applyRemote';
 import { CURSOR_KEY, getSyncConfig, LAST_SYNC_KEY, updateSession } from './config';
@@ -87,6 +88,21 @@ export async function syncWith(transport: SyncTransport, storeId: string | null)
   await pushAll(transport, deviceId);
   await pullAll(transport, storeId);
   await setMeta(LAST_SYNC_KEY, nowISO());
+  await refreshOtherStock(transport);
+}
+
+/**
+ * Guarda el stock de todas las sucursales que manda el servidor. Es sólo para avisos:
+ * si falla (sin la migración 0028, sin red) se deja lo último que había y la sincronización sigue igual.
+ */
+async function refreshOtherStock(transport: SyncTransport): Promise<void> {
+  if (!transport.stockByStore) return;
+  try {
+    const rows = await transport.stockByStore();
+    await setMeta(OTHER_STOCK_KEY, { at: nowISO(), rows: rows.map((r) => ({ ...r, quantity: Number(r.quantity) })) });
+  } catch (e) {
+    console.warn('No se pudo traer el stock de las otras sucursales', e);
+  }
 }
 
 let running = false;

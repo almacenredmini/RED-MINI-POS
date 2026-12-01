@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { customerDebts, listCustomers, listWholesaleSales } from '@/database/repositories/wholesale';
-import { listStores } from '@/database/repositories/stores';
 import { CustomerModal } from '@/components/wholesale/CustomerModal';
 import { Badge } from '@/components/ui/Badge';
 import { Button, ButtonLink } from '@/components/ui/Button';
@@ -28,8 +27,6 @@ export function WholesalePage() {
   const sales = useLiveQuery(listWholesaleSales, [], []);
   const customers = useLiveQuery(listCustomers, [], []);
   const debts = useLiveQuery(customerDebts, [], new Map<string, number>());
-  const stores = useLiveQuery(listStores, [], []);
-  const storeName = new Map(stores.map((s) => [s.id, s.name]));
   const [status, setStatus] = useState<Status>('all');
   const [customerId, setCustomerId] = useState('');
   // undefined = cerrado, null = cliente nuevo.
@@ -44,7 +41,7 @@ export function WholesalePage() {
     <>
       <PageHeader
         title="Mayorista"
-        subtitle="Ventas extraordinarias: no tocan el stock, la caja ni las ventas del local"
+        subtitle="Tus ventas extraordinarias: no son de ningún local y no tocan el stock, la caja ni las ventas"
         actions={
           tab === 'tickets' ? (
             <ButtonLink to="/mayorista/nuevo" variant="primary" icon="plus">Nuevo ticket</ButtonLink>
@@ -97,7 +94,6 @@ export function WholesalePage() {
                       <strong>{s.customer_name ?? 'Sin cliente'}</strong>
                       <span className="muted num">
                         {new Date(s.occurred_at).toLocaleDateString('es-AR')} · {s.number} · {s.items.length} {s.items.length === 1 ? 'producto' : 'productos'}
-                        {stores.length > 1 && storeName.get(s.store_id) ? ` · ${storeName.get(s.store_id)}` : ''}
                       </span>
                     </span>
                     <span className={`${inv.rowEnd} num`}>

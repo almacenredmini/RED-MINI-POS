@@ -2,6 +2,7 @@ import { listPromos, savePromo } from '@/database/repositories/cashPromos';
 import { listProductPromos, saveProductPromo } from '@/database/repositories/productPromos';
 import { addUnloadItem, clearUnloaded, listUnloadItems, setUnloadChecked } from '@/database/repositories/unloadItems';
 import { listInvoices, saveInvoice } from '@/database/repositories/supplierInvoices';
+import { listShortages } from '@/database/repositories/minStock';
 import { customerDebts, listWholesaleSales, saveCustomer, saveWholesaleSale, setWholesalePaid } from '@/database/repositories/wholesale';
 import { emptyWeek, listSchedules, saveSchedule, saveStoreShifts, shiftOfWeek, weekOf } from '@/database/repositories/schedules';
 import { PGlite } from '@electric-sql/pglite';
@@ -21,7 +22,7 @@ import { uuidv7 } from '@/services/id';
 import { computePayment } from '@/services/payment';
 import { CURSOR_KEY } from './config';
 import { requeueErrors, syncWith } from './engine';
-import { SyncAuthError, type PullPage, type PushOp, type PushResult, type SyncTransport } from './transport';
+import { SyncAuthError, type PullPage, type PushOp, type PushResult, type StoreStockRow, type SyncTransport } from './transport';
 
 const MIGRATIONS = import.meta.glob('/supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
@@ -46,6 +47,7 @@ async function asRole<T>(role: 'authenticated' | 'anon', email: string | null, s
 const transport: SyncTransport = {
   push: (deviceId: string, ops: PushOp[]) => asRole<PushResult[]>('authenticated', MEMBER, 'select sync_push($1::uuid, $2::jsonb) as r', [deviceId, ops]),
   pull: (cursor: number, storeId: string | null, limit: number) => asRole<PullPage>('authenticated', MEMBER, 'select sync_pull($1::bigint, $2::uuid, $3::int) as r', [cursor, storeId, limit]),
+  stockByStore: () => asRole<StoreStockRow[]>('authenticated', MEMBER, 'select stock_by_store() as r', []),
 };
 
 async function resetServer() {
@@ -470,6 +472,22 @@ describe('mayorista', () => {
     await sync(URI.id);
     expect((await db.wholesale_sales.get(sale.id))?.method).toBe('transfer');
     expect((await customerDebts()).size).toBe(0);
+  });
+});
+
+describe('stock en el otro local', () => {
+  it('si falta acá y en el otro local hay, la lista lo avisa', async () => {
+    const p = await saveProduct({ ...base, auto_min_stock: false, min_stock: 6 });
+    await registerManualMovement({ kind: 'entry', storeId: URI.id, product: p, quantity: 14, reason: '', userId: null });
+    await sync(URI.id);
+    expect(await queueByStatus('error')).toBe(0);
+
+    await newDevice();
+    await sync(ORO.id);
+    // La PC de Oroño no guarda los movimientos de Uriburu, pero sabe cuánto hay allá.
+    expect(await db.stock_movements.count()).toBe(0);
+    const [s] = await listShortages(ORO.id);
+    expect(s).toMatchObject({ should: 6, have: 0, missing: 6, elsewhere: [{ storeName: 'Uriburu', quantity: 14 }] });
   });
 });
 

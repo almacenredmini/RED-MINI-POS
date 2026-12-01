@@ -35,6 +35,7 @@ const send = (res, status, body) => {
 const CALLS = {
   sync_push: { sql: 'select sync_push($1::uuid, $2::jsonb) as r', params: (b) => [b.p_device, b.p_ops] },
   sync_pull: { sql: 'select sync_pull($1::bigint, $2::uuid, $3::int) as r', params: (b) => [b.p_cursor, b.p_store, b.p_limit] },
+  stock_by_store: { sql: 'select stock_by_store() as r', params: () => [] },
 };
 
 createServer((req, res) => {

@@ -3,6 +3,7 @@ import { getMeta, setMeta } from '../meta';
 import { nowISO } from '@/services/id';
 import type { Product, StoreMinStock } from '@/types/domain';
 import { listSales } from './sales';
+import { stockInOtherStores, type StockElsewhere } from './otherStock';
 import { getStockMap } from './stores';
 
 
@@ -80,20 +81,23 @@ export interface Shortage {
   missing: number;
   /** true = sale de las ventas de ese día; false = mínimo cargado a mano. */
   fromSales: boolean;
+  /** Lo que hay en las otras sucursales, para pedirlo de ahí. */
+  elsewhere: StockElsewhere[];
 }
 
 /** Todo lo que falta en la sucursal: productos con menos stock del que deberían tener, lo que más falta primero. */
 export async function listShortages(storeId: string): Promise<Shortage[]> {
-  const [products, stock, auto] = await Promise.all([
+  const [products, stock, auto, others] = await Promise.all([
     db.products.filter((p) => !p.deleted_at && p.active && p.track_stock !== false).toArray(),
     getStockMap(storeId),
     getAutoMinMap(storeId),
+    stockInOtherStores(storeId),
   ]);
   return products
     .map((p) => {
       const should = effectiveMinStock(p, auto);
       const have = stock.get(p.id) ?? 0;
-      return { product: p, should, have, missing: should - have, fromSales: p.auto_min_stock && auto.has(p.id) };
+      return { product: p, should, have, missing: should - have, fromSales: p.auto_min_stock && auto.has(p.id), elsewhere: others.get(p.id) ?? [] };
     })
     .filter((s) => s.should > 0 && s.missing > 0)
     .sort((a, b) => b.missing - a.missing || a.product.name.localeCompare(b.product.name, 'es'));

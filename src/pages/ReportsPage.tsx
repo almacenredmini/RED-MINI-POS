@@ -101,7 +101,8 @@ export function ReportsPage() {
   const report = useLiveQuery(() => salesReport(scope, start.toISOString(), end.toISOString()), [scope, start.getTime(), end.getTime()]);
   const exits = useLiveQuery(() => listScreenExits(scope, start.toISOString(), end.toISOString()), [scope, start.getTime(), end.getTime()], []);
   const stock = useLiveQuery(() => (showCost ? stockValue(scope) : Promise.resolve([])), [scope, showCost], []);
-  const wholesale = useLiveQuery(() => wholesaleReport(scope, start.toISOString(), end.toISOString()), [scope, start.getTime(), end.getTime()]);
+  // Mayorista no depende del local elegido: son ventas del dueño.
+  const wholesale = useLiveQuery(() => wholesaleReport(start.toISOString(), end.toISOString()), [start.getTime(), end.getTime()]);
   const days = Math.round((end.getTime() - start.getTime()) / 86_400_000);
 
   return (
@@ -301,7 +302,7 @@ function Report({ report, start, days, showCost, allStores }: { report: SalesRep
   );
 }
 
-/** Mayorista: ventas extraordinarias, aparte. No están sumadas en Ventas ni en ninguna tabla de arriba. */
+/** Mayorista: ventas extraordinarias del dueño, aparte y sin local. No están sumadas en Ventas ni en ninguna tabla de arriba. */
 function WholesaleCard({ report, showCost }: { report: WholesaleReport; showCost: boolean }) {
   const profit = report.total - report.cost;
   return (

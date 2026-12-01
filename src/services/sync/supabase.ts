@@ -1,5 +1,5 @@
 import { normalizeProjectUrl } from './config';
-import { SyncAuthError, SyncNetworkError, type PullPage, type PushOp, type PushResult, type SyncTransport } from './transport';
+import { SyncAuthError, SyncNetworkError, type PullPage, type PushOp, type PushResult, type StoreStockRow, type SyncTransport } from './transport';
 
 export interface SupabaseSession {
   access_token: string;
@@ -79,5 +79,6 @@ export function createSupabaseTransport(connection: SupabaseConnection, initial:
   return {
     push: (deviceId: string, ops: PushOp[]) => rpc<PushResult[]>('sync_push', { p_device: deviceId, p_ops: ops }),
     pull: (cursor: number, storeId: string | null, limit: number) => rpc<PullPage>('sync_pull', { p_cursor: cursor, p_store: storeId, p_limit: limit }),
+    stockByStore: () => rpc<StoreStockRow[]>('stock_by_store', {}),
   };
 }

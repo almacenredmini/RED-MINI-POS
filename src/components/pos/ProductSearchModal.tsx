@@ -40,6 +40,10 @@ export function ProductSearchModal({ storeId, initialQuery = '', onPick, onClose
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setCursor((c) => Math.max(c - 1, 0));
+    } else if (e.key === 'Escape') {
+      // Un solo Esc cierra: el buscador del navegador si no, primero borra lo escrito.
+      e.preventDefault();
+      onClose();
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const picked = results[cursor];

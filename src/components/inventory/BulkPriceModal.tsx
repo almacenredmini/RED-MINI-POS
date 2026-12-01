@@ -14,7 +14,7 @@ import styles from './ProductTools.module.css';
 
 const PREVIEW = 300;
 
-/** Cambia el precio de varios productos a la vez, por porcentaje o por monto fijo. */
+/** Cambia el precio de varios productos a la vez: por porcentaje o poniendo un precio fijo. */
 export function BulkPriceModal({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
   const toast = useToast();
@@ -32,7 +32,8 @@ export function BulkPriceModal({ onClose }: { onClose: () => void }) {
 
   const amount = mode === 'percent' ? Number(text.replace(',', '.')) : parseMoney(text);
   const valid = text.trim() !== '' && amount !== null && Number.isFinite(amount) && amount > 0;
-  const rule = { mode, value: valid ? direction * (amount ?? 0) : 0, rounding };
+  // Con precio fijo, lo escrito es el precio nuevo: no se suma al actual ni se redondea.
+  const rule = mode === 'percent' ? { mode, value: valid ? direction * (amount ?? 0) : 0, rounding } : { mode, value: valid ? (amount ?? 0) : 0, rounding: 0 };
 
   const filtered = useMemo(() => {
     const words = normalize(query).split(/\s+/).filter(Boolean);
@@ -93,21 +94,23 @@ export function BulkPriceModal({ onClose }: { onClose: () => void }) {
             <button type="button" aria-pressed={mode === 'percent'} onClick={() => setMode('percent')}>
               Porcentaje
             </button>
-            <button type="button" aria-pressed={mode === 'amount'} onClick={() => setMode('amount')}>
-              Monto fijo
+            <button type="button" aria-pressed={mode === 'fixed'} onClick={() => setMode('fixed')}>
+              Precio fijo
             </button>
           </div>
-          <div className={styles.segmented} role="group" aria-label="Aumentar o bajar">
-            <button type="button" aria-pressed={direction === 1} onClick={() => setDirection(1)}>
-              Aumentar
-            </button>
-            <button type="button" aria-pressed={direction === -1} onClick={() => setDirection(-1)}>
-              Bajar
-            </button>
-          </div>
+          {mode === 'percent' && (
+            <div className={styles.segmented} role="group" aria-label="Aumentar o bajar">
+              <button type="button" aria-pressed={direction === 1} onClick={() => setDirection(1)}>
+                Aumentar
+              </button>
+              <button type="button" aria-pressed={direction === -1} onClick={() => setDirection(-1)}>
+                Bajar
+              </button>
+            </div>
+          )}
         </div>
         <div className={styles.ruleRow}>
-          <Field label={mode === 'percent' ? 'Porcentaje' : 'Monto'}>
+          <Field label={mode === 'percent' ? 'Porcentaje' : 'Precio nuevo'} hint={mode === 'fixed' ? 'Los productos elegidos quedan con este precio.' : undefined}>
             {(id) => (
               <Input
                 id={id}
@@ -120,16 +123,18 @@ export function BulkPriceModal({ onClose }: { onClose: () => void }) {
               />
             )}
           </Field>
-          <Field label="Redondear a">
-            {(id) => (
-              <Select id={id} value={rounding} onChange={(e) => setRounding(Number(e.target.value))}>
-                <option value={0}>Sin redondeo</option>
-                <option value={1000}>$10</option>
-                <option value={5000}>$50</option>
-                <option value={10000}>$100</option>
-              </Select>
-            )}
-          </Field>
+          {mode === 'percent' && (
+            <Field label="Redondear a">
+              {(id) => (
+                <Select id={id} value={rounding} onChange={(e) => setRounding(Number(e.target.value))}>
+                  <option value={0}>Sin redondeo</option>
+                  <option value={1000}>$10</option>
+                  <option value={5000}>$50</option>
+                  <option value={10000}>$100</option>
+                </Select>
+              )}
+            </Field>
+          )}
         </div>
 
         <div className={styles.ruleRow}>

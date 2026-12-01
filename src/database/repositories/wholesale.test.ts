@@ -29,7 +29,7 @@ describe('mayorista', () => {
   it('el ticket no toca stock, caja ni ventas, y suma total y costo', async () => {
     const pepe = await saveCustomer({ name: 'Kiosco Pepe' });
     const sale = await saveWholesaleSale({ store: ORO, customer: pepe, items, method: 'transfer', paid: true, userId: 'u1' });
-    expect(sale.number).toMatch(/^M-ORO-[0-9A-F]{4}-00001$/);
+    expect(sale.number).toMatch(/^M-[0-9A-F]{4}-00001$/);
     expect(sale.total_cents).toBe(24 * 800000 + 12 * 150000);
     expect(sale.cost_cents).toBe(24 * 650000 + 12 * 100000);
     expect(sale.paid_at).not.toBeNull();
@@ -62,7 +62,7 @@ describe('mayorista', () => {
     expect(paid?.paid_at).not.toBeNull();
   });
 
-  it('en reportes va aparte, por sucursal y sin los anulados', async () => {
+  it('en reportes va aparte, en uno solo para los dos locales y sin los anulados', async () => {
     const pepe = await saveCustomer({ name: 'Kiosco Pepe' });
     const a = await saveWholesaleSale({ store: ORO, customer: pepe, items, method: 'transfer', paid: true, userId: null });
     const b = await saveWholesaleSale({ store: ORO, customer: pepe, items: items.slice(1), method: null, paid: false, userId: null });
@@ -72,7 +72,7 @@ describe('mayorista', () => {
 
     const from = new Date(Date.now() - 86_400_000).toISOString();
     const to = new Date(Date.now() + 86_400_000).toISOString();
-    const all = await wholesaleReport(null, from, to);
+    const all = await wholesaleReport(from, to);
     expect(all.tickets).toBe(3);
     expect(all.total).toBe(a.total_cents + b.total_cents + c.total_cents);
     expect(all.cost).toBe(a.cost_cents + b.cost_cents + c.cost_cents);
@@ -85,8 +85,6 @@ describe('mayorista', () => {
       ['Kiosco Pepe', 2, b.total_cents],
       ['Sin cliente', 1, 0],
     ]);
-    const oro = await wholesaleReport(ORO.id, from, to);
-    expect(oro.tickets).toBe(2);
     // Los anulados se siguen viendo en la lista.
     expect((await listWholesaleSales()).length).toBe(4);
   });
@@ -94,7 +92,8 @@ describe('mayorista', () => {
   it('imprime el ticket con el cliente y si quedó debiendo', async () => {
     const pepe = await saveCustomer({ name: 'Kiosco Pepe', tax_id: '20-12345678-9' });
     const sale = await saveWholesaleSale({ store: ORO, customer: pepe, items, method: null, paid: false, userId: null });
-    const html = renderWholesaleHtml({ sale, storeName: 'Oroño', customer: pepe, seller: 'Joel' }, { paper: 58, title: 'RED MINI', header: '', footer: '' });
+    const html = renderWholesaleHtml({ sale, customer: pepe, seller: 'Joel' }, { paper: 58, title: 'RED MINI', header: '', footer: '' });
+    expect(html).not.toContain('Sucursal');
     expect(html).toContain('VENTA MAYORISTA');
     expect(html).toContain('Cliente: Kiosco Pepe');
     expect(html).toContain('CUIT: 20-12345678-9');

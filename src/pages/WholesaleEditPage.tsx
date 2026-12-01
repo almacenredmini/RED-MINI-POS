@@ -5,7 +5,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentStore } from '@/contexts/DeviceContext';
 import { useToast } from '@/contexts/ToastContext';
 import { db } from '@/database/db';
-import { listStores } from '@/database/repositories/stores';
 import { customerDebts, listCustomers, saveWholesaleSale, voidWholesaleSale, WHOLESALE_METHODS, WholesaleError } from '@/database/repositories/wholesale';
 import { ProductPicker } from '@/components/inventory/ProductPicker';
 import { CustomerModal } from '@/components/wholesale/CustomerModal';
@@ -44,7 +43,6 @@ export function WholesaleEditPage() {
   const toast = useToast();
   const customers = useLiveQuery(listCustomers, [], []);
   const debts = useLiveQuery(customerDebts, [], new Map<string, number>());
-  const stores = useLiveQuery(listStores, [], []);
 
   const [sale, setSale] = useState<WholesaleSale | null>(null);
   const [loaded, setLoaded] = useState(!id);
@@ -85,9 +83,8 @@ export function WholesaleEditPage() {
   const debt = customer ? (debts.get(customer.id) ?? 0) - (sale && !sale.paid_at && !sale.voided_at && sale.customer_id === customer.id ? sale.total_cents : 0) : 0;
 
   const print = (s: WholesaleSale) => {
-    const from = stores.find((x) => x.id === s.store_id) ?? store;
     const c = customers.find((x) => x.id === s.customer_id) ?? null;
-    printHtml(renderWholesaleHtml({ sale: s, storeName: from.name, storeAddress: from.address, customer: c, seller: user?.name ?? null }));
+    printHtml(renderWholesaleHtml({ sale: s, customer: c, seller: user?.name ?? null }));
   };
 
   const save = async (andPrint: boolean) => {
@@ -121,7 +118,7 @@ export function WholesaleEditPage() {
     <>
       <PageHeader
         title={sale ? `Ticket ${sale.number}` : 'Nuevo ticket mayorista'}
-        subtitle={sale ? `${new Date(sale.occurred_at).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })} · ${stores.find((x) => x.id === sale.store_id)?.name ?? ''}` : `Sucursal ${store.name}`}
+        subtitle={sale ? new Date(sale.occurred_at).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : 'Venta tuya, aparte de los locales'}
         actions={
           <>
             {st && <Badge tone={st.tone}>{st.label}</Badge>}

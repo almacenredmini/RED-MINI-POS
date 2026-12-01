@@ -15,8 +15,10 @@ describe('precios en lote', () => {
   it('calcula por porcentaje o monto, con redondeo, y no deja precios en cero', () => {
     expect(applyPriceRule(100000, { mode: 'percent', value: 10, rounding: 0 })).toBe(110000);
     expect(applyPriceRule(99900, { mode: 'percent', value: 7, rounding: 10000 })).toBe(110000);
-    expect(applyPriceRule(100000, { mode: 'amount', value: -25000, rounding: 0 })).toBe(75000);
-    expect(applyPriceRule(100000, { mode: 'amount', value: -200000, rounding: 0 })).toBeNull();
+    // Precio fijo: lo escrito es el precio nuevo, no se suma al actual.
+    expect(applyPriceRule(100000, { mode: 'fixed', value: 75000, rounding: 0 })).toBe(75000);
+    expect(applyPriceRule(50000, { mode: 'fixed', value: 120000, rounding: 0 })).toBe(120000);
+    expect(applyPriceRule(100000, { mode: 'fixed', value: 0, rounding: 0 })).toBeNull();
   });
 
   it('cambia los elegidos y deja todo en el reporte de movimientos', async () => {

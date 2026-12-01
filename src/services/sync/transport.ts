@@ -32,6 +32,14 @@ export interface PullPage {
 export interface SyncTransport {
   push(deviceId: string, ops: PushOp[]): Promise<PushResult[]>;
   pull(cursor: number, storeId: string | null, limit: number): Promise<PullPage>;
+  /** Stock mayor a 0 de todas las sucursales, para avisar si lo que falta acá hay en otro local. */
+  stockByStore?(): Promise<StoreStockRow[]>;
+}
+
+export interface StoreStockRow {
+  store_id: string;
+  product_id: string;
+  quantity: number | string;
 }
 
 /** Sin conexión o servidor caído: se reintenta solo. */

@@ -28,6 +28,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ProductSearchModal } from '@/components/pos/ProductSearchModal';
 import { addCommonLine, addLine, cartTotals, changeQuantity, EMPTY_CART, removeLine } from '@/services/cart';
 import { CommonProductModal } from '@/components/pos/CommonProductModal';
+import { HeldCartsModal } from '@/components/pos/HeldCartsModal';
+import { holdCart, listHeldCarts, takeHeldCart } from '@/database/repositories/heldCarts';
 import { DayTicketsModal } from '@/components/sales/DayTicketsModal';
 import { uuidv7 } from '@/services/id';
 import { formatMoney } from '@/services/money';
@@ -36,7 +38,7 @@ import { printHtml, renderTicketHtml } from '@/services/ticket';
 import type { DiscountMethod, Product } from '@/types/domain';
 import styles from '@/components/pos/Pos.module.css';
 
-type Dialog = 'search' | 'pay' | 'discount' | 'camera' | 'common' | 'tickets' | null;
+type Dialog = 'search' | 'pay' | 'discount' | 'camera' | 'common' | 'tickets' | 'held' | null;
 
 /** Debajo del total: cuánto queda con el descuento de cada forma de pago. */
 const SUMMARY_TEXT: Record<DiscountMethod, string> = { cash: 'En efectivo', card: 'Con tarjeta', transfer: 'Con transferencia' };
@@ -59,6 +61,8 @@ export function PosPage() {
   const [lastScan, setLastScan] = useState<string | null>(null);
   const [saleId, setSaleId] = useState(uuidv7);
   const keyGap = useRef(Infinity);
+  /** Tecla anterior: un + o - rápido después de otro + o - es el cajero, no el lector. */
+  const prevKey = useRef('');
   const [code, setCode] = useState('');
   const [searchText, setSearchText] = useState('');
   const box = useRef<HTMLInputElement>(null);
@@ -166,6 +170,27 @@ export function PosPage() {
     setSelectedId(null);
   };
 
+  // Tickets pendientes: quedan en esta PC y cualquier cajero los retoma.
+  const held = useLiveQuery(listHeldCarts, [], []);
+  const holdCurrent = async () => {
+    if (cart.lines.length === 0) return toast('No hay nada para dejar pendiente', 'info');
+    await holdCart(cart, user?.name ?? null);
+    clearCart();
+    toast('Ticket pendiente. Lo retomás con "Pendientes".', 'success');
+  };
+  const takeHeld = async (id: string) => {
+    const taken = await takeHeldCart(id);
+    setDialog(null);
+    if (!taken) return;
+    // Si había otro ticket a medio cargar, no se pierde: queda pendiente en su lugar.
+    if (cart.lines.length > 0) {
+      await holdCart(cart, user?.name ?? null);
+      toast('El ticket que tenías quedó pendiente', 'info');
+    }
+    setCart(taken.cart);
+    setSelectedId(null);
+  };
+
   useKeyboardWedge({ onScan: (code) => void addByCode(code, true), enabled: dialog === null });
 
   const whenIdle = (action: () => void) => () => {
@@ -175,10 +200,13 @@ export function PosPage() {
   // Este efecto va antes que useHotkeys para que el intervalo ya esté medido cuando llega el atajo.
   useEffect(() => {
     let last = 0;
-    const onKey = () => {
+    let lastKey = '';
+    const onKey = (e: KeyboardEvent) => {
       const now = performance.now();
       keyGap.current = now - last;
       last = now;
+      prevKey.current = lastKey;
+      lastKey = e.key;
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -187,7 +215,9 @@ export function PosPage() {
   // Con el recuadro vacío, + y - manejan la cantidad; con texto se escriben, como en "coca-cola".
   const manualKey = (action: () => void) => (e: KeyboardEvent) => {
     const inOtherField = e.target instanceof HTMLInputElement && e.target !== box.current;
-    if (inOtherField || code !== '' || dialog !== null || keyGap.current <= MIN_MANUAL_KEY_GAP_MS) return false;
+    // Rápido después de un número o letra es parte de un código escaneado; después de otro + o -, es el cajero apurado.
+    const scanning = keyGap.current <= MIN_MANUAL_KEY_GAP_MS && prevKey.current !== '+' && prevKey.current !== '-';
+    if (inOtherField || code !== '' || dialog !== null || scanning) return false;
     action();
   };
 
@@ -217,6 +247,7 @@ export function PosPage() {
             setDialog('search');
           }),
           F12: whenIdle(openPayment),
+          F6: whenIdle(() => void holdCurrent()),
           'ctrl+p': whenIdle(() => setDialog('common')),
           '+': manualKey(() => selected && setCart((c) => changeQuantity(c, selected.product_id, 1))),
           '-': manualKey(() => selected && setCart((c) => changeQuantity(c, selected.product_id, -1))),
@@ -257,12 +288,12 @@ export function PosPage() {
             Producto común <kbd className={styles.kbd}>Ctrl+P</kbd>
           </Button>
           {cart.lines.length > 0 && (
-            <Button variant="ghost" icon="trash" onClick={clearCart}>
+            <Button icon="trash" onClick={clearCart}>
               Vaciar
             </Button>
           )}
           {openCash && can('cash.withdraw') && (
-            <Button variant="ghost" icon="minus" onClick={() => setWithdrawing(true)}>
+            <Button icon="minus" onClick={() => setWithdrawing(true)}>
               Retiro
             </Button>
           )}
@@ -300,7 +331,7 @@ export function PosPage() {
         <div className={styles.summaryRow}>
           <span>{totals.units} {totals.units === 1 ? 'unidad' : 'unidades'}</span>
           {canDiscount && (
-            <Button size="sm" variant="ghost" onClick={() => setDialog('discount')} disabled={cart.lines.length === 0}>
+            <Button size="sm" onClick={() => setDialog('discount')} disabled={cart.lines.length === 0}>
               Descuento
             </Button>
           )}
@@ -315,8 +346,16 @@ export function PosPage() {
         <Button variant="primary" size="lg" block disabled={cart.lines.length === 0} onClick={openPayment}>
           Vender <kbd className={styles.kbdDark}>F12</kbd>
         </Button>
+        <div className={styles.holdRow}>
+          <Button disabled={cart.lines.length === 0} onClick={() => void holdCurrent()}>
+            Dejar pendiente <kbd className={styles.kbd}>F6</kbd>
+          </Button>
+          <Button disabled={held.length === 0} onClick={() => setDialog('held')}>
+            Pendientes ({held.length})
+          </Button>
+        </div>
         {canReturn && (
-          <Button variant="ghost" icon="purchases" block onClick={() => setDialog('tickets')}>
+          <Button icon="purchases" block className={styles.sideButton} onClick={() => setDialog('tickets')}>
             Ventas del día y devoluciones
           </Button>
         )}
@@ -333,6 +372,7 @@ export function PosPage() {
           }}
         />
       )}
+      {dialog === 'held' && <HeldCartsModal items={held} onTake={(id) => void takeHeld(id)} onClose={() => setDialog(null)} />}
       {dialog === 'common' && (
         <CommonProductModal
           onClose={() => setDialog(null)}

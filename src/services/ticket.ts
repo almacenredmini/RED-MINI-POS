@@ -180,14 +180,12 @@ ${showProfit ? row('Ganancia', cut.profit) : ''}
 
 export interface WholesaleTicket {
   sale: WholesaleSale;
-  storeName: string;
-  storeAddress?: string | null;
   customer: Pick<WholesaleCustomer, 'name' | 'phone' | 'tax_id' | 'address'> | null;
   seller: string | null;
 }
 
 /** Ticket de una venta mayorista, en la misma ticketera y con los mismos textos de Ajustes. */
-export function renderWholesaleHtml({ sale, storeName, storeAddress, customer, seller }: WholesaleTicket, settings: PrintSettings = getPrintSettings()): string {
+export function renderWholesaleHtml({ sale, customer, seller }: WholesaleTicket, settings: PrintSettings = getPrintSettings()): string {
   const narrow = settings.paper === 58;
   const date = new Date(sale.occurred_at).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
   const rows = sale.items
@@ -216,8 +214,6 @@ h1 { font-size: ${narrow ? 16 : 18}px; margin: 0 0 2px; text-align: center; lett
 </style></head><body>
 ${settings.title.trim() ? `<h1>${esc(settings.title.trim())}</h1>` : ''}
 ${lines(settings.header)}
-<div class="c">Sucursal ${esc(storeName)}</div>
-${storeAddress ? `<div class="c">${esc(storeAddress)}</div>` : ''}
 <hr>
 <div class="c total">VENTA MAYORISTA</div>
 <div class="c">${esc(date)}</div>

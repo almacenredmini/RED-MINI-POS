@@ -5,11 +5,12 @@ import { logProductChange } from './productChanges';
 import { toSyncProduct } from './products';
 import type { UUID } from '@/types/domain';
 
-export type PriceMode = 'percent' | 'amount';
+/** percent: sube o baja un porcentaje. fixed: el monto escrito pasa a ser el precio. */
+export type PriceMode = 'percent' | 'fixed';
 
 export interface PriceRule {
   mode: PriceMode;
-  /** Porcentaje (10 = +10 %) o monto en centavos. Negativo baja el precio. */
+  /** Porcentaje (10 = +10 %, negativo baja) o, con `fixed`, el precio nuevo en centavos. */
   value: number;
   /** Redondeo en centavos: 0 = sin redondeo, 1000 = a $10, 10000 = a $100. */
   rounding: number;
@@ -17,7 +18,7 @@ export interface PriceRule {
 
 /** Precio nuevo según la regla. Nunca baja de $0,01: si el cálculo da 0 o menos, devuelve null (no se cambia). */
 export function applyPriceRule(price: number, { mode, value, rounding }: PriceRule): number | null {
-  let next = mode === 'percent' ? price * (1 + value / 100) : price + value;
+  let next = mode === 'percent' ? price * (1 + value / 100) : value;
   if (rounding > 0) next = Math.round(next / rounding) * rounding;
   next = Math.round(next);
   return next > 0 ? next : null;

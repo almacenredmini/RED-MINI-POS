@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/database/db';
 import { listShortages } from '@/database/repositories/minStock';
-import { ShortagesModal } from '@/components/inventory/ShortagesModal';
+import { elsewhereText, ShortagesModal } from '@/components/inventory/ShortagesModal';
 import { daySummary } from '@/database/repositories/sales';
 import { slowMovers } from '@/database/repositories/reports';
 import { idleText } from '@/components/reports/SlowMovers';
@@ -47,9 +47,12 @@ export function DashboardPage() {
           ) : (
             <>
               <ul className={styles.alerts}>
-                {lowStock.slice(0, 8).map(({ product, have, should, missing }) => (
+                {lowStock.slice(0, 8).map(({ product, have, should, missing, elsewhere }) => (
                   <li key={product.id}>
-                    <span>{product.name}</span>
+                    <span>
+                      {product.name}
+                      {elsewhere.length > 0 && <span className={styles.elsewhere}>{elsewhereText(elsewhere)}</span>}
+                    </span>
                     <Badge tone={have <= 0 ? 'danger' : 'warning'}>
                       Tiene {have} · debería {should} · faltan {missing}
                     </Badge>

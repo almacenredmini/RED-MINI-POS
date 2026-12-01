@@ -19,18 +19,33 @@
 }
 
 .toolbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 8px;
 }
 
-/* Los botones se reparten todo el ancho: no queda un hueco a la derecha. */
-.toolbar > button {
-  flex: 1 1 0;
+/* Todos del mismo ancho y alto, con borde. Si el texto no entra, baja de renglón en vez de salirse. */
+.toolbar > button,
+.holdRow > button,
+.sideButton {
+  height: auto;
+  min-height: 42px;
   min-width: 0;
+  padding: 6px 10px;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  row-gap: 2px;
+  line-height: 1.2;
+  white-space: normal;
+  text-align: center;
 }
 
 /* En el celular: ícono arriba y texto abajo, así entran los cuatro en una fila. */
 @media (max-width: 600px) {
+  .toolbar {
+    grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  }
+
   .toolbar > button {
     flex-direction: column;
     gap: 2px;
@@ -336,4 +351,11 @@
 .linePromo {
   color: var(--success);
   font-weight: 600;
+}
+
+/* "Dejar pendiente" y "Pendientes", uno al lado del otro debajo de Vender. */
+.holdRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
