@@ -1,8 +1,17 @@
+/* Una columna en el celular; en la PC dos, que se acomodan solas según el alto de cada tarjeta. */
 .grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  max-width: 760px;
+  column-gap: 16px;
+}
+
+.grid > * {
+  break-inside: avoid;
+  margin-bottom: 16px;
+}
+
+@media (min-width: 1000px) {
+  .grid {
+    column-count: 2;
+  }
 }
 
 .dl {

@@ -189,30 +189,57 @@ function CutView({ cut, showProfit, names }: { cut: DailyCut; showProfit: boolea
   const account = cut.byMethod.employee_account ?? 0;
   return (
     <>
+      {/* Dinero en caja y Pagos arriba, Retiros abajo, y las categorías a la derecha a lo alto: sin huecos. */}
       <div className={styles.cutGrid}>
-        <Card title="Dinero en caja">
-          {line('Ventas en efectivo', cut.cashSales, '+ ')}
-          {cut.deposits > 0 && line('Entradas', cut.deposits, '+ ')}
-          {line('Retiros', cut.withdrawals, '− ')}
-          <div className={`${styles.line} ${styles.lineTotal}`}>
-            <span>Total</span>
-            <span className="num">{formatMoney(cut.cashInDrawer)}</span>
-          </div>
-          {cut.counted !== undefined &&
-            (cut.counted === null ? (
-              <p className="muted">Turno abierto: todavía no contó la caja.</p>
+        <div className={styles.cutStack}>
+          <Card title="Dinero en caja" className={styles.cutCash}>
+            {line('Ventas en efectivo', cut.cashSales, '+ ')}
+            {cut.deposits > 0 && line('Entradas', cut.deposits, '+ ')}
+            {line('Retiros', cut.withdrawals, '− ')}
+            <div className={`${styles.line} ${styles.lineTotal}`}>
+              <span>Total</span>
+              <span className="num">{formatMoney(cut.cashInDrawer)}</span>
+            </div>
+            {cut.counted !== undefined &&
+              (cut.counted === null ? (
+                <p className="muted">Turno abierto: todavía no contó la caja.</p>
+              ) : (
+                <>
+                  {line('Contó al cerrar', cut.counted)}
+                  <div className={styles.line}>
+                    <span>Diferencia</span>
+                    <DifferenceBadge value={cut.counted - cut.cashInDrawer} />
+                  </div>
+                </>
+              ))}
+          </Card>
+          <Card title="Retiros y entradas" className={styles.cutMoves}>
+            {cut.movements.length === 0 ? (
+              <p className="muted">Sin retiros.</p>
             ) : (
-              <>
-                {line('Contó al cerrar', cut.counted)}
-                <div className={styles.line}>
-                  <span>Diferencia</span>
-                  <DifferenceBadge value={cut.counted - cut.cashInDrawer} />
-                </div>
-              </>
-            ))}
-        </Card>
+              <div className={styles.scrollList}>
+                {cut.movements.map((m) => (
+                  <div key={m.id} className={styles.line}>
+                    <span>
+                      {m.reason}
+                      <span className="muted">
+                        {' · '}
+                        {new Date(m.occurred_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
+                        {m.user_id && names.get(m.user_id) ? ` · ${names.get(m.user_id)}` : ''}
+                      </span>
+                    </span>
+                    <span className="num">
+                      {m.type === 'withdrawal' ? '− ' : '+ '}
+                      {formatMoney(m.amount_cents)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
 
-        <Card title="Pagos">
+        <Card title="Pagos" className={styles.cutPay}>
           {methods.length === 0 && account === 0 ? (
             <p className="muted">Sin ventas.</p>
           ) : (
@@ -227,34 +254,10 @@ function CutView({ cut, showProfit, names }: { cut: DailyCut; showProfit: boolea
           )}
         </Card>
 
-        <Card title="Ventas por categoría">
+        <Card title="Ventas por categoría" className={styles.cutCategories}>
           {cut.byCategory.length === 0 ? <p className="muted">Sin ventas.</p> : <div className={styles.scrollList}>{cut.byCategory.map((c) => line(c.label, c.total))}</div>}
         </Card>
 
-        <Card title="Retiros y entradas">
-          {cut.movements.length === 0 ? (
-            <p className="muted">Sin retiros.</p>
-          ) : (
-            <div className={styles.scrollList}>
-              {cut.movements.map((m) => (
-                <div key={m.id} className={styles.line}>
-                  <span>
-                    {m.reason}
-                    <span className="muted">
-                      {' · '}
-                      {new Date(m.occurred_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
-                      {m.user_id && names.get(m.user_id) ? ` · ${names.get(m.user_id)}` : ''}
-                    </span>
-                  </span>
-                  <span className="num">
-                    {m.type === 'withdrawal' ? '− ' : '+ '}
-                    {formatMoney(m.amount_cents)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
       </div>
 
       <div className={styles.totals}>

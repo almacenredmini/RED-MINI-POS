@@ -2,7 +2,6 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 860px;
 }
 
 .fields {
@@ -121,4 +120,9 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* Un campo que ocupa las dos columnas del formulario (por ejemplo, Notas). */
+.fullRow {
+  grid-column: 1 / -1;
 }

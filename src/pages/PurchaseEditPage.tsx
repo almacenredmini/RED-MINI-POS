@@ -175,7 +175,7 @@ export function PurchaseEditPage() {
             </Field>
             <Field label="Número">{(fid) => <Input id={fid} value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} autoComplete="off" />}</Field>
             <Field label="Fecha">{(fid) => <Input id={fid} type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />}</Field>
-            <Field label="Notas">{(fid) => <Input id={fid} value={notes} onChange={(e) => setNotes(e.target.value)} autoComplete="off" />}</Field>
+            <Field label="Notas" className={styles.fullRow}>{(fid) => <Input id={fid} value={notes} onChange={(e) => setNotes(e.target.value)} autoComplete="off" />}</Field>
           </fieldset>
           <div className={styles.photo}>
             {fileUrl && (

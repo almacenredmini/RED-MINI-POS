@@ -188,22 +188,18 @@ export function InventoryPage() {
 
   return (
     <>
-      <PageHeader
-        title="Inventario"
-        subtitle={`Sucursal ${store.name}`}
-        actions={
-          <>
-            <ButtonLink to="/inventario/descargar" icon="purchases">Mercadería a descargar</ButtonLink>
-            <Button icon="plus" onClick={() => setMode('entry')}>Entrada</Button>
-            <Button icon="minus" onClick={() => setMode('exit')}>Salida</Button>
-            <Button icon="check" onClick={() => setMode('count')}>Conteo</Button>
-            {can('stock.transfer') && stores.length > 1 && <Button icon="store" onClick={() => setMode('transfer')}>Transferir</Button>}
-            {can('products.edit_price') && <Button icon="cash" onClick={() => setPricing(true)}>Modificar precios</Button>}
-            <Button icon="reports" onClick={() => setComparing(true)}>Comparar Excel</Button>
-            <Button variant="primary" icon="purchases" onClick={() => setImporting(true)}>Importar Excel</Button>
-          </>
-        }
-      />
+      <PageHeader title="Inventario" subtitle={`Sucursal ${store.name}`} />
+      {/* Todas las acciones en una grilla pareja: filas de 4 botones del mismo tamaño. */}
+      <div className={styles.actionGrid}>
+        <Button icon="plus" onClick={() => setMode('entry')}>Entrada</Button>
+        <Button icon="minus" onClick={() => setMode('exit')}>Salida</Button>
+        <Button icon="check" onClick={() => setMode('count')}>Conteo</Button>
+        {can('stock.transfer') && stores.length > 1 && <Button icon="store" onClick={() => setMode('transfer')}>Transferir</Button>}
+        <ButtonLink to="/inventario/descargar" icon="purchases">Mercadería a descargar</ButtonLink>
+        {can('products.edit_price') && <Button icon="cash" onClick={() => setPricing(true)}>Modificar precios</Button>}
+        <Button icon="reports" onClick={() => setComparing(true)}>Comparar Excel</Button>
+        <Button variant="primary" icon="purchases" onClick={() => setImporting(true)}>Importar Excel</Button>
+      </div>
       <div className={styles.tabs} role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'stock'} className={`${styles.tab} ${tab === 'stock' ? styles.tabActive : ''}`} onClick={() => setTab('stock')}>
           Stock

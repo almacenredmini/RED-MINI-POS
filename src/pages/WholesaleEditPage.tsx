@@ -126,12 +126,12 @@ export function WholesaleEditPage() {
           </>
         }
       />
-      <div className={purchase.layout}>
+      <div className={`${purchase.layout} ${styles.editGrid}`}>
         <p className="muted">Venta extraordinaria: no descuenta stock, no entra en la caja y no suma a las ventas del local. En Reportes aparece aparte.</p>
         {readOnly && <p className={styles.voidedNote}>Este ticket está anulado: no cuenta en ningún lado.</p>}
 
-        <Card title="Cliente">
-          <fieldset className={purchase.fields} disabled={readOnly}>
+        <Card title="Cliente" className={styles.half}>
+          <fieldset className={styles.pay} disabled={readOnly}>
             <Field label="Cliente">
               {(fid) => (
                 <div className={styles.customerRow}>
@@ -145,6 +145,7 @@ export function WholesaleEditPage() {
                 </div>
               )}
             </Field>
+            <Field label="Notas">{(fid) => <Input id={fid} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Opcional: sale en el ticket" autoComplete="off" />}</Field>
           </fieldset>
           {customer && debt > 0 && <p className={styles.below}>Ya debe {formatMoney(debt)} de otros tickets.</p>}
         </Card>
@@ -200,7 +201,7 @@ export function WholesaleEditPage() {
           </div>
         </Card>
 
-        <Card title="Pago">
+        <Card title="Pago" className={styles.half}>
           <fieldset className={styles.pay} disabled={readOnly}>
             <div className={styles.modes} role="radiogroup" aria-label="Estado del pago">
               <button type="button" role="radio" aria-checked={paid} className={paid ? styles.modeActive : styles.mode} onClick={() => setPaid(true)}>
@@ -221,7 +222,6 @@ export function WholesaleEditPage() {
             ) : (
               <p className="muted">Queda a cuenta del cliente. Cuando te pague, abrí el ticket, marcá Pagado y elegí cómo pagó.</p>
             )}
-            <Field label="Notas">{(fid) => <Input id={fid} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Opcional: sale en el ticket" autoComplete="off" />}</Field>
           </fieldset>
         </Card>
 

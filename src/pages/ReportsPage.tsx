@@ -268,34 +268,41 @@ function Report({ report, start, days, showCost, allStores }: { report: SalesRep
         />
       </div>
 
+      {/* Los gráficos van a lo ancho; las tablas, en dos columnas que se reparten la altura sin dejar huecos. */}
       <div className={styles.grid}>
-        {days > 1 && (
-          <Card title="Ventas por día" className={styles.wide}>
+        <Card title={days > 1 ? 'Ventas por día' : 'Ventas por horario'}>
+          {days > 1 ? (
             <BarChart bars={dayBars} format={formatMoney} labelEvery={days > 14 ? 3 : 1} />
+          ) : (
+            <BarChart bars={hourBars} format={formatMoney} labelEvery={hourBars.length > 12 ? 2 : 1} />
+          )}
+        </Card>
+        <div className={styles.masonry}>
+          {days > 1 && (
+            <Card title="Ventas por horario">
+              <BarChart bars={hourBars} format={formatMoney} labelEvery={hourBars.length > 12 ? 2 : 1} />
+            </Card>
+          )}
+          <Card title="Por medio de pago">
+            <table className={styles.table}>
+              <tbody>
+                {(Object.entries(report.byMethod) as [Payment['method'], number][])
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([m, v]) => (
+                    <tr key={m}>
+                      <td>{PAYMENT_LABELS[m]}</td>
+                      <td className="num">{formatMoney(v)}</td>
+                      <td className="num muted">{pct(v, report.total + report.common.total)}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+            {report.common.count > 0 && <p className="muted">Incluye lo cobrado por productos comunes ({formatMoney(report.common.total)}), porque es plata que entró a la caja.</p>}
           </Card>
-        )}
-        <Card title="Ventas por horario" className={days > 1 ? undefined : styles.wide}>
-          <BarChart bars={hourBars} format={formatMoney} labelEvery={hourBars.length > 12 ? 2 : 1} />
-        </Card>
-        <Card title="Por medio de pago">
-          <table className={styles.table}>
-            <tbody>
-              {(Object.entries(report.byMethod) as [Payment['method'], number][])
-                .sort((a, b) => b[1] - a[1])
-                .map(([m, v]) => (
-                  <tr key={m}>
-                    <td>{PAYMENT_LABELS[m]}</td>
-                    <td className="num">{formatMoney(v)}</td>
-                    <td className="num muted">{pct(v, report.total + report.common.total)}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-          {report.common.count > 0 && <p className="muted">Incluye lo cobrado por productos comunes ({formatMoney(report.common.total)}), porque es plata que entró a la caja.</p>}
-        </Card>
-        {allStores && report.byStore.length > 0 && <RankCard title="Por sucursal" rows={report.byStore} count="tickets" showCost={showCost} total={report.total} />}
-        <RankCard title="Por cajero" rows={report.byUser} count="tickets" showCost={showCost} total={report.total} />
-        <RankCard title="Por categoría" rows={report.byCategory} count="quantity" showCost={showCost} total={report.total} />
+          {allStores && report.byStore.length > 0 && <RankCard title="Por sucursal" rows={report.byStore} count="tickets" showCost={showCost} total={report.total} />}
+          <RankCard title="Por cajero" rows={report.byUser} count="tickets" showCost={showCost} total={report.total} />
+          <RankCard title="Por categoría" rows={report.byCategory} count="quantity" showCost={showCost} total={report.total} />
+        </div>
         <RankCard title="Más vendidos" rows={report.byProduct} count="quantity" showCost={showCost} total={report.total} wide sortable limit={30} />
       </div>
     </>

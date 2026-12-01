@@ -117,3 +117,25 @@
   color: var(--danger);
   font-weight: 600;
 }
+
+/* PC: Cliente y Pago lado a lado, del mismo tamaño; los productos abajo, a todo el ancho. */
+@media (min-width: 1000px) {
+  .editGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .editGrid > * {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  .editGrid > :is(p:first-child, .voidedNote) {
+    order: 0;
+  }
+
+  .editGrid > .half {
+    grid-column: auto;
+    order: 1;
+  }
+}

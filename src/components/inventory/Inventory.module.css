@@ -332,3 +332,27 @@ button.row:hover {
 .catTable tfoot td {
   font-weight: 700;
 }
+
+/* Acciones de Inventario: 2 columnas en el celular, 4 en la PC; todos los botones del mismo tamaño. */
+.actionGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: -8px 0 20px;
+}
+
+.actionGrid > * {
+  min-width: 0;
+  height: auto;
+  min-height: 42px;
+  padding: 6px 10px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
+}
+
+@media (min-width: 900px) {
+  .actionGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

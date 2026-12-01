@@ -15,16 +15,25 @@
 .grid {
   display: grid;
   gap: 16px;
-  align-items: start;
+}
+
+/* Dos columnas que se acomodan solas según el alto de cada tarjeta: no quedan huecos. */
+.masonry {
+  column-gap: 16px;
+}
+
+.masonry > * {
+  break-inside: avoid;
+  margin-bottom: 16px;
+}
+
+.masonry > :last-child {
+  margin-bottom: 0;
 }
 
 @media (min-width: 900px) {
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .wide {
-    grid-column: 1 / -1;
+  .masonry {
+    column-count: 2;
   }
 }
 

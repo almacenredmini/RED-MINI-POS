@@ -1,13 +1,8 @@
+/* Cajas abiertas: si hay una sola, ocupa todo el ancho; si hay otras, se reparten y quedan del mismo alto. */
 .grid {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
   gap: 16px;
-  align-items: start;
-}
-
-@media (min-width: 1100px) {
-  .grid {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  }
 }
 
 .cashier {
@@ -123,9 +118,39 @@
 
 .cutGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 16px;
-  align-items: start;
+}
+
+/* Sólo agrupa en el código: cada tarjeta se ubica sola en la grilla. */
+.cutStack {
+  display: contents;
+}
+
+@media (min-width: 700px) {
+  .cutGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'cash pay'
+      'moves moves'
+      'cat cat';
+  }
+}
+
+@media (min-width: 1000px) {
+  .cutGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas:
+      'cash pay cat'
+      'moves moves cat';
+    grid-template-rows: auto 1fr;
+  }
+}
+
+@media (min-width: 700px) {
+  .cutCash { grid-area: cash; }
+  .cutPay { grid-area: pay; }
+  .cutMoves { grid-area: moves; }
+  .cutCategories { grid-area: cat; }
 }
 
 .line {
@@ -208,4 +233,18 @@
 .viewSwitch .viewOn {
   background: var(--accent);
   color: var(--accent-text);
+}
+
+/* En la PC la lista de categorías llena todo el alto de su columna y, si es más larga, se desplaza. */
+@media (min-width: 1000px) {
+  .cutCategories {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .cutCategories .scrollList {
+    flex: 1 1 0;
+    min-height: 220px;
+    max-height: none;
+  }
 }
