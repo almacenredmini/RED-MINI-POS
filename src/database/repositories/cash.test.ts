@@ -3,7 +3,7 @@ import { db } from '../db';
 import { addLine, cartTotals, EMPTY_CART } from '@/services/cart';
 import { computePayment } from '@/services/payment';
 import { uuidv7 } from '@/services/id';
-import { addCashMovement, cashSummary, closeSession, getOpenSession } from './cash';
+import { addCashMovement, cashSummary, closeSession, correctCount, getOpenSession } from './cash';
 import { createSale, voidSale } from './sales';
 
 const store = { id: 'store-1', code: 'ORO' };
@@ -72,5 +72,33 @@ describe('caja por cajero', () => {
     const open = (await getOpenSession())!;
     await expect(addCashMovement({ sessionId: open.id, type: 'withdrawal', amount: 0, reason: 'x', userId: null })).rejects.toThrow('mayor a cero');
     await expect(addCashMovement({ sessionId: open.id, type: 'withdrawal', amount: 10, reason: ' ', userId: null })).rejects.toThrow('motivo');
+  });
+});
+
+describe('corregir un corte cerrado', () => {
+  it('cambia lo contado y deja anotado quién, lo que había y por qué', async () => {
+    await db.users.add({ id: 'enc', name: 'Laura' } as never);
+    await sell('cajero');
+    const open = (await getOpenSession())!;
+    await closeSession(open.id, 700, 'cajero', 'Me faltan 3');
+    await expect(correctCount(open.id, 1000, 'enc', ' ')).rejects.toThrow('por qué');
+    await expect(correctCount(open.id, 700, 'enc', 'x')).rejects.toThrow('mismo monto');
+
+    await correctCount(open.id, 1000, 'enc', 'Apareció en el cajón');
+    const fixed = (await db.cash_sessions.get(open.id))!;
+    expect(fixed.counted_cents).toBe(1000);
+    expect(fixed.expected_cents).toBe(1000);
+    expect(fixed.version).toBe(3);
+    const [first, second] = fixed.notes!.split('\n');
+    expect(first).toBe('Me faltan 3');
+    expect(second).toMatch(/^Corregido por Laura el .+: contado \$\s?7,00 → \$\s?10,00\. Apareció en el cajón$/);
+    const queued = (await db.sync_queue.toArray()).filter((q) => q.table === 'cash_sessions' && q.record_id === open.id).at(-1);
+    expect((queued?.payload as { counted_cents: number }).counted_cents).toBe(1000);
+  });
+
+  it('no deja corregir una caja abierta', async () => {
+    await sell('cajero');
+    const open = (await getOpenSession())!;
+    await expect(correctCount(open.id, 1000, 'enc', 'x')).rejects.toThrow('no está cerrada');
   });
 });

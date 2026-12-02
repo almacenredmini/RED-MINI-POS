@@ -171,6 +171,12 @@
   min-width: 0;
 }
 
+.lineCode {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+
 .lineTotal {
   justify-self: end;
   font-weight: 700;

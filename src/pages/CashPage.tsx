@@ -376,7 +376,7 @@ function CashHistory() {
                   <td className="num">{s.counted_cents !== null ? formatMoney(s.counted_cents) : ''}</td>
                   <td>
                     <DifferenceBadge value={difference(s)} />
-                    {s.notes && <div className="muted">Nota: {s.notes}</div>}
+                    {s.notes && <div className="muted" style={{ whiteSpace: 'pre-line' }}>Nota: {s.notes}</div>}
                   </td>
                 </tr>
               ))}

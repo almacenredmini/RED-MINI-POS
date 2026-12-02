@@ -237,6 +237,16 @@ export function PosPage() {
     if (next) setSelectedId(next.product_id);
   };
 
+  // Supr borra el producto marcado y marca el de al lado. Con texto en el recuadro, Supr borra letras como siempre.
+  const deleteSelected = (e: KeyboardEvent) => {
+    const inOtherField = e.target instanceof HTMLInputElement && e.target !== box.current;
+    if (inOtherField || code !== '' || dialog !== null || !selected) return false;
+    const i = cart.lines.indexOf(selected);
+    const neighbor = cart.lines[i + 1] ?? cart.lines[i - 1] ?? null;
+    setCart((c) => removeLine(c, selected.product_id));
+    setSelectedId(neighbor?.product_id ?? null);
+  };
+
   // Con el cobro abierto, F1/F2/F10/F12 los atiende PaymentModal.
   useHotkeys(
     dialog === 'pay'
@@ -251,6 +261,7 @@ export function PosPage() {
           'ctrl+p': whenIdle(() => setDialog('common')),
           '+': manualKey(() => selected && setCart((c) => changeQuantity(c, selected.product_id, 1))),
           '-': manualKey(() => selected && setCart((c) => changeQuantity(c, selected.product_id, -1))),
+          Delete: deleteSelected,
           ArrowUp: whenIdle(() => moveSelection(-1)),
           ArrowDown: whenIdle(() => moveSelection(1)),
         },

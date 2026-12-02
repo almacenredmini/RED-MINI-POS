@@ -3,6 +3,7 @@ import { getDeviceId, peekDeviceId } from '../meta';
 import { enqueue } from '../outbox';
 import { queueShiftReport } from './cut';
 import { nowISO, uuidv7 } from '@/services/id';
+import { formatMoney } from '@/services/money';
 import type { CashMovement, CashSession, Payment } from '@/types/domain';
 
 /**
@@ -179,6 +180,36 @@ export async function setCloseNote(sessionId: string, notes: string): Promise<vo
     const session = await db.cash_sessions.get(sessionId);
     if (!session?.closed_at) throw new Error('La caja no está cerrada');
     const updated: CashSession = { ...session, notes: notes.trim() || null, updated_at: nowISO(), version: session.version + 1, updated_by_device: deviceId };
+    await db.cash_sessions.put(updated);
+    await enqueue('cash_sessions', updated.id, 'upsert', updated);
+  });
+}
+
+/**
+ * El dueño o un encargado corrige lo contado de una caja ya cerrada (por ejemplo, apareció el faltante).
+ * Lo que se había contado queda escrito en la nota, con quién lo cambió, cuándo y por qué.
+ */
+export async function correctCount(sessionId: string, counted: number, userId: string | null, reason: string): Promise<void> {
+  if (!Number.isInteger(counted) || counted < 0) throw new Error('Ingresá el efectivo contado');
+  const why = reason.trim();
+  if (!why) throw new Error('Escribí por qué lo corregís');
+  const deviceId = await getDeviceId();
+  await db.transaction('rw', [db.cash_sessions, db.users, db.sync_queue], async () => {
+    const session = await db.cash_sessions.get(sessionId);
+    if (!session?.closed_at) throw new Error('La caja no está cerrada');
+    const before = session.counted_cents ?? 0;
+    if (before === counted) throw new Error('Es el mismo monto que ya estaba');
+    const who = (userId && (await db.users.get(userId))?.name) || 'Sin usuario';
+    const when = new Date().toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const line = `Corregido por ${who} el ${when}: contado ${formatMoney(before)} → ${formatMoney(counted)}. ${why}`;
+    const updated: CashSession = {
+      ...session,
+      counted_cents: counted,
+      notes: session.notes ? `${session.notes}\n${line}` : line,
+      updated_at: nowISO(),
+      version: session.version + 1,
+      updated_by_device: deviceId,
+    };
     await db.cash_sessions.put(updated);
     await enqueue('cash_sessions', updated.id, 'upsert', updated);
   });

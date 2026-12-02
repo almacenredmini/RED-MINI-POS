@@ -21,6 +21,7 @@ export function CartLines({ lines, selectedId, onSelect, onChange, onRemove }: P
         <li key={l.product_id} className={`${styles.line} ${l.product_id === selectedId ? styles.lineActive : ''}`} onClick={() => onSelect(l.product_id)}>
           <div className={styles.lineName}>
             <strong>{l.name}</strong>
+            {l.barcode && <span className={`${styles.lineCode} num`}>{l.barcode}</span>}
             {l.list_price_cents ? (
               <span className="num">
                 <s className="muted">{formatMoney(l.list_price_cents)}</s> <span className={styles.linePromo}>{formatMoney(l.unit_price_cents)} c/u · {l.promo_text}</span>

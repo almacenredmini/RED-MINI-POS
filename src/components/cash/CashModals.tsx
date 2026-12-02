@@ -3,13 +3,13 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { db } from '@/database/db';
-import { addCashMovement, cashSummary, closeSession, setCloseNote, type CashSummary, type CloseResult } from '@/database/repositories/cash';
+import { addCashMovement, cashSummary, closeSession, correctCount, setCloseNote, type CashSummary, type CloseResult } from '@/database/repositories/cash';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { CASH_TOLERANCE_CENTS, diffText, withinTolerance } from '@/services/cashDiff';
-import { formatMoney, parseMoney } from '@/services/money';
+import { centsToInput, formatMoney, parseMoney } from '@/services/money';
 import { PAYMENT_LABELS } from '@/services/payment';
 import type { CashSession, Payment } from '@/types/domain';
 import styles from './Cash.module.css';
@@ -100,7 +100,7 @@ export function CashDetail({ summary }: { summary: CashSummary }) {
           <MovementList movements={summary.movements} names={names} />
         </section>
       )}
-      {session.notes && <p className="muted">Nota: {session.notes}</p>}
+      {session.notes && <p className={`muted ${styles.notes}`}>Nota: {session.notes}</p>}
     </div>
   );
 }
@@ -142,7 +142,74 @@ export function CashDetailModal({ sessionId, onClose }: { sessionId: string; onC
   return (
     <Modal open title={summary.session.closed_at ? 'Caja cerrada' : 'Caja abierta'} onClose={onClose}>
       <CashDetail summary={summary} />
+      {summary.session.closed_at && <CorrectCount session={summary.session} />}
     </Modal>
+  );
+}
+
+/** Si aparece el faltante (o se contó mal), el dueño o un encargado corrige lo contado. Queda anotado. */
+function CorrectCount({ session }: { session: CashSession }) {
+  const { user, can } = useAuth();
+  const toast = useToast();
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!can('cash.manage')) return null;
+
+  const counted = parseMoney(text);
+  const newDiff = counted === null ? null : counted - (session.expected_cents ?? 0);
+
+  const start = () => {
+    setText(centsToInput(session.counted_cents ?? 0));
+    setReason('');
+    setEditing(true);
+  };
+
+  const save = async () => {
+    if (counted === null) return toast('Ingresá el efectivo contado', 'error');
+    setBusy(true);
+    try {
+      await correctCount(session.id, counted, user?.id ?? null, reason);
+      toast('Corte corregido', 'success');
+      setEditing(false);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'No se pudo corregir', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!editing) {
+    return (
+      <div className={styles.correct}>
+        <Button icon="cash" onClick={start}>
+          Corregir contado
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.correct}>
+      <Field label="Efectivo contado (corregido)">
+        {(id) => <Input id={id} value={text} onChange={(e) => setText(e.target.value)} inputMode="decimal" autoComplete="off" autoFocus />}
+      </Field>
+      <Field label="Motivo">
+        {(id) => <Input id={id} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ej.: apareció un billete de $2.000 en el cajón" autoComplete="off" />}
+      </Field>
+      {newDiff !== null && (
+        <p>
+          Queda: <DifferenceBadge value={newDiff} />
+        </p>
+      )}
+      <div className={styles.correctActions}>
+        <Button onClick={() => setEditing(false)}>Cancelar</Button>
+        <Button variant="primary" icon="check" disabled={busy || counted === null || !reason.trim()} onClick={() => void save()}>
+          Guardar corrección
+        </Button>
+      </div>
+    </div>
   );
 }
 
