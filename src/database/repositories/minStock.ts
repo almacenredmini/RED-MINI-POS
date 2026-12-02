@@ -28,13 +28,7 @@ export function minStockWindow(now: Date = new Date()): { from: Date; to: Date }
 export async function recalcMinStock(storeId: string, now: Date = new Date()): Promise<void> {
   const { from, to } = minStockWindow(now);
 
-  const sales = (await listSales(storeId, from.toISOString(), to.toISOString())).filter((s) => s.status === 'completed');
-  const items = await db.sale_items.where('sale_id').anyOf(sales.map((s) => s.id)).toArray();
-
-  const sold = new Map<string, number>();
-  for (const i of items) {
-    if (i.product_id) sold.set(i.product_id, (sold.get(i.product_id) ?? 0) + i.quantity);
-  }
+  const sold = await soldBetween(storeId, from, to);
 
   const computedAt = nowISO();
   const rows: StoreMinStock[] = [...sold].map(([productId, units]) => ({
@@ -52,6 +46,38 @@ export async function recalcMinStock(storeId: string, now: Date = new Date()): P
     await db.store_min_stock.bulkPut(rows);
     await setMeta(dayKey(storeId), dayStart(now).toISOString());
   });
+}
+
+/** Unidades vendidas por producto entre dos fechas (sin anuladas). */
+async function soldBetween(storeId: string, from: Date, to: Date): Promise<Map<string, number>> {
+  const sales = (await listSales(storeId, from.toISOString(), to.toISOString())).filter((s) => s.status === 'completed');
+  const items = await db.sale_items.where('sale_id').anyOf(sales.map((s) => s.id)).toArray();
+  const sold = new Map<string, number>();
+  for (const i of items) {
+    if (i.product_id) sold.set(i.product_id, (sold.get(i.product_id) ?? 0) + i.quantity);
+  }
+  return sold;
+}
+
+/** Para cuántos días se calcula lo que falta: 0 = hoy; 1, 3 o 5 = desde mañana. */
+export type Horizon = 0 | 1 | 3 | 5;
+
+export interface HorizonDays {
+  /** Los días que tiene que cubrir el stock. */
+  days: Date[];
+  /** Los mismos días de la semana pasada, de donde salen las ventas: [from, to). */
+  from: Date;
+  to: Date;
+}
+
+/** Hoy miércoles y 3 días: cubre jueves, viernes y sábado, y mira jueves, viernes y sábado pasados. */
+export function horizonDays(horizon: Horizon, now: Date = new Date()): HorizonDays {
+  const today = dayStart(now);
+  const at = (offset: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+  const first = horizon === 0 ? 0 : 1;
+  const count = horizon === 0 ? 1 : horizon;
+  const days = Array.from({ length: count }, (_, i) => at(first + i));
+  return { days, from: at(first - 7), to: at(first + count - 7) };
 }
 
 const dayKey = (storeId: string) => `min_stock_day:${storeId}`;
@@ -85,20 +111,34 @@ export interface Shortage {
   elsewhere: StockElsewhere[];
 }
 
-/** Todo lo que falta en la sucursal: productos con menos stock del que deberían tener, lo que más falta primero. */
-export async function listShortages(storeId: string): Promise<Shortage[]> {
-  const [products, stock, auto, others] = await Promise.all([
+/**
+ * Todo lo que falta en la sucursal para cubrir los días elegidos: lo que se vendió esos mismos días la semana
+ * pasada, menos lo que hay. "Falta" es la compra sugerida. Lo que más falta, primero.
+ */
+export async function listShortages(storeId: string, horizon: Horizon = 0, now: Date = new Date()): Promise<Shortage[]> {
+  const { from, to } = horizonDays(horizon, now);
+  const [products, stock, sold, others] = await Promise.all([
     db.products.filter((p) => !p.deleted_at && p.active && p.track_stock !== false).toArray(),
     getStockMap(storeId),
-    getAutoMinMap(storeId),
+    // Hoy sale de lo ya calculado a la mañana; para los otros días se suma al momento.
+    horizon === 0 ? getAutoMinMap(storeId).then((m) => new Map([...m].map(([id, r]) => [id, r.weekly_avg]))) : soldBetween(storeId, from, to),
     stockInOtherStores(storeId),
   ]);
   return products
     .map((p) => {
-      const should = effectiveMinStock(p, auto);
+      const units = p.auto_min_stock ? sold.get(p.id) : undefined;
+      const should = units !== undefined ? Math.ceil(units) : p.min_stock;
       const have = stock.get(p.id) ?? 0;
-      return { product: p, should, have, missing: should - have, fromSales: p.auto_min_stock && auto.has(p.id), elsewhere: others.get(p.id) ?? [] };
+      // El stock negativo es mercadería sin cargar, no una deuda: para la compra sugerida cuenta como 0.
+      return { product: p, should, have, missing: should - Math.max(have, 0), fromSales: units !== undefined, elsewhere: others.get(p.id) ?? [] };
     })
     .filter((s) => s.should > 0 && s.missing > 0)
     .sort((a, b) => b.missing - a.missing || a.product.name.localeCompare(b.product.name, 'es'));
+}
+
+/** Productos con stock negativo en la sucursal: se vendió algo que nunca se cargó. Hay que revisarlos. */
+export async function listNegativeStock(storeId: string): Promise<{ product: Product; have: number }[]> {
+  const stock = await getStockMap(storeId);
+  const products = await db.products.filter((p) => p.active && !p.deleted_at && p.track_stock !== false && (stock.get(p.id) ?? 0) < 0).toArray();
+  return products.map((product) => ({ product, have: stock.get(product.id) ?? 0 })).sort((a, b) => a.have - b.have || a.product.name.localeCompare(b.product.name));
 }

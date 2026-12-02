@@ -12,9 +12,15 @@
   margin-bottom: 16px;
 }
 
+/* minmax(0, 1fr): una tabla ancha se desplaza adentro de su tarjeta y no agranda la página en el celular. */
 .grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+}
+
+.masonry {
+  min-width: 0;
 }
 
 /* Dos columnas que se acomodan solas según el alto de cada tarjeta: no quedan huecos. */
@@ -86,5 +92,32 @@
   .filters > * {
     flex: 1 1 140px;
     min-width: 0;
+  }
+}
+
+/* Celular: tablas más compactas, para que entren enteras sin desplazarlas de costado. */
+@media (max-width: 600px) {
+  .table {
+    font-size: 0.8rem;
+  }
+
+  .table th {
+    padding: 6px 4px;
+    font-size: 0.65rem;
+    letter-spacing: 0.02em;
+  }
+
+  .table td {
+    padding: 7px 4px;
+  }
+
+  .name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Columnas secundarias (%, margen, tickets): se ven en la PC. */
+  .table .opt {
+    display: none;
   }
 }

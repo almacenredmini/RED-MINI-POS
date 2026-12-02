@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/database/db';
-import { listShortages } from '@/database/repositories/minStock';
+import { listNegativeStock, listShortages } from '@/database/repositories/minStock';
 import { elsewhereText, ShortagesModal } from '@/components/inventory/ShortagesModal';
 import { daySummary } from '@/database/repositories/sales';
 import { slowMovers } from '@/database/repositories/reports';
 import { idleText } from '@/components/reports/SlowMovers';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentStore } from '@/contexts/DeviceContext';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { SyncIndicator, usePendingSyncCount } from '@/components/layout/SyncIndicator';
@@ -23,6 +24,10 @@ export function DashboardPage() {
   const productCount = useLiveQuery(() => db.products.filter((p) => !p.deleted_at).count(), [], 0);
   const lowStock = useLiveQuery(() => listShortages(store.id), [store.id], []);
   const [showAll, setShowAll] = useState(false);
+  // Al cajero no se le frena la venta sin stock; el dueño y los encargados ven qué quedó en negativo para revisarlo.
+  const { can } = useAuth();
+  const canReview = can('stock.adjust');
+  const negative = useLiveQuery(() => (canReview ? listNegativeStock(store.id) : []), [store.id, canReview], []);
   // Comestibles con stock que no se vendieron en 30 días: puede haber mercadería por vencer.
   const stale = useLiveQuery(async () => (await slowMovers(store.id, 30, 0)).filter((m) => m.perishable), [store.id], []);
   const day = useLiveQuery(() => daySummary(store.id), [store.id], { tickets: 0, total: 0, cash: 0, card: 0, transfer: 0, account: 0 });
@@ -60,13 +65,30 @@ export function DashboardPage() {
                 ))}
               </ul>
               <Button size="sm" icon="inventory" onClick={() => setShowAll(true)}>
-                Ver todo lo que falta ({lowStock.length})
+                Lo que falta y compra sugerida ({lowStock.length})
               </Button>
             </>
           )}
         </Card>
 
-        {showAll && <ShortagesModal items={lowStock} storeName={store.name} onClose={() => setShowAll(false)} />}
+        {negative.length > 0 && (
+          <Card title="Revisar productos" action={<Badge tone="danger">{negative.length}</Badge>}>
+            <p className="muted">Se vendieron sin stock cargado. Revisá si falta cargar una compra o hacé un conteo.</p>
+            <ul className={styles.alerts}>
+              {negative.slice(0, 8).map(({ product, have }) => (
+                <li key={product.id}>
+                  <span>{product.name}</span>
+                  <Badge tone="danger">Stock {have}</Badge>
+                </li>
+              ))}
+            </ul>
+            <ButtonLink to="/inventario" size="sm" icon="inventory">
+              {negative.length > 8 ? `Ver los ${negative.length} en Inventario` : 'Ir a Inventario'}
+            </ButtonLink>
+          </Card>
+        )}
+
+        {showAll && <ShortagesModal storeId={store.id} storeName={store.name} onClose={() => setShowAll(false)} />}
 
         {stale.length > 0 && (
           <Card title="Revisá vencimientos" action={<Badge tone="warning">{stale.length}</Badge>}>

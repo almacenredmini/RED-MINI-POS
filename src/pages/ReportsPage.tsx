@@ -190,7 +190,7 @@ export function ReportsPage() {
               <thead>
                 <tr>
                   <th>Sucursal</th>
-                  <th className="num">Productos</th>
+                  <th className={`num ${styles.opt}`}>Productos</th>
                   <th className="num">Unidades</th>
                   <th className="num">A costo</th>
                   <th className="num">A precio de venta</th>
@@ -203,7 +203,7 @@ export function ReportsPage() {
                       {s.storeName}
                       {s.negative > 0 && <span className="muted"> · {s.negative} con stock negativo</span>}
                     </td>
-                    <td className="num">{s.products}</td>
+                    <td className={`num ${styles.opt}`}>{s.products}</td>
                     <td className="num">{qty(Math.round(s.units * 1000) / 1000)}</td>
                     <td className="num">{formatMoney(s.cost)}</td>
                     <td className="num">{formatMoney(s.price)}</td>
@@ -329,7 +329,7 @@ function WholesaleCard({ report, showCost }: { report: WholesaleReport; showCost
               <thead>
                 <tr>
                   <th>Cliente</th>
-                  <th className="num">Tickets</th>
+                  <th className={`num ${styles.opt}`}>Tickets</th>
                   <th className="num">Vendido</th>
                   {showCost && <th className="num">Ganancia</th>}
                   <th className="num">Debe</th>
@@ -339,7 +339,7 @@ function WholesaleCard({ report, showCost }: { report: WholesaleReport; showCost
                 {report.byCustomer.map((r) => (
                   <tr key={r.key}>
                     <td className={styles.name}>{r.label}</td>
-                    <td className="num">{r.tickets}</td>
+                    <td className={`num ${styles.opt}`}>{r.tickets}</td>
                     <td className="num">{formatMoney(r.total)}</td>
                     {showCost && <td className="num">{formatMoney(r.total - r.cost)}</td>}
                     <td className="num">{r.pending > 0 ? formatMoney(r.pending) : '—'}</td>
@@ -386,9 +386,9 @@ function RankCard({ title, rows, count, showCost, total, wide, sortable, limit }
                 <th />
                 <th className="num">{count === 'tickets' ? 'Tickets' : 'Cant.'}</th>
                 <th className="num">Ventas</th>
-                <th className="num">%</th>
+                <th className={`num ${styles.opt}`}>%</th>
                 {showCost && <th className="num">Ganancia</th>}
-                {showCost && <th className="num">Margen</th>}
+                {showCost && <th className={`num ${styles.opt}`}>Margen</th>}
               </tr>
             </thead>
             <tbody>
@@ -397,9 +397,9 @@ function RankCard({ title, rows, count, showCost, total, wide, sortable, limit }
                   <td className={styles.name}>{r.label}</td>
                   <td className="num">{count === 'tickets' ? r.tickets : qty(Math.round(r.quantity * 1000) / 1000)}</td>
                   <td className="num">{formatMoney(r.total)}</td>
-                  <td className="num muted">{pct(r.total, total)}</td>
+                  <td className={`num muted ${styles.opt}`}>{pct(r.total, total)}</td>
                   {showCost && <td className="num">{formatMoney(r.total - r.cost)}</td>}
-                  {showCost && <td className="num muted">{pct(r.total - r.cost, r.total)}</td>}
+                  {showCost && <td className={`num muted ${styles.opt}`}>{pct(r.total - r.cost, r.total)}</td>}
                 </tr>
               ))}
             </tbody>

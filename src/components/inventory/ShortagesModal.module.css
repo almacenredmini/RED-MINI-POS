@@ -45,7 +45,7 @@
 }
 
 .name {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .mark {
@@ -84,4 +84,71 @@
   color: var(--success);
   font-size: 0.85rem;
   font-weight: 600;
+}
+
+/* Hoy / Mañana / 3 días / 5 días: cuatro botones iguales. */
+.horizons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.horizon,
+.horizonOn {
+  padding: 8px 4px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.horizonOn {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.summary {
+  margin: 0 0 12px;
+  font-size: 0.9rem;
+}
+
+/* "Compra sugerida" baja a dos renglones si no entra, en vez de empujar la tabla. */
+.table th.twoLines {
+  white-space: normal;
+  min-width: 64px;
+  line-height: 1.2;
+}
+
+/* Categorías: se pueden elegir una o varias (las de un mismo proveedor). */
+.cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 96px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+
+.cat,
+.catOn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.catOn {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }

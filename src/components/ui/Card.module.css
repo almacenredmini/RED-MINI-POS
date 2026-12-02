@@ -6,6 +6,13 @@
   padding: 20px;
 }
 
+/* Celular: un poco menos de margen interno, así las tablas aprovechan el ancho. */
+@media (max-width: 600px) {
+  .card {
+    padding: 16px;
+  }
+}
+
 .head {
   display: flex;
   align-items: center;
