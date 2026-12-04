@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { LOOKBACK_DAYS, slowMovers, type SlowMover } from '@/database/repositories/reports';
 import { Badge } from '@/components/ui/Badge';
-import { Card } from '@/components/ui/Card';
+import { FoldCard } from '@/components/ui/Card';
 import { Select } from '@/components/ui/Field';
 import styles from './SlowMovers.module.css';
 
@@ -21,7 +21,7 @@ export function SlowMoversCard({ storeId, className }: { storeId: string | null;
   const visible = (rows ?? []).filter((r) => !onlyPerishable || r.perishable);
 
   return (
-    <Card title="Poca rotación" className={className}>
+    <FoldCard foldId="reports:slow" title="Poca rotación" summary={rows ? `${visible.length} ${visible.length === 1 ? 'producto' : 'productos'}` : '…'} className={className}>
       <div className={styles.filters}>
         <Select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Período">
           {[15, 30, 60, 90].map((d) => (
@@ -80,6 +80,6 @@ export function SlowMoversCard({ storeId, className }: { storeId: string | null;
           </p>
         </>
       )}
-    </Card>
+    </FoldCard>
   );
 }

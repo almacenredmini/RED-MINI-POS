@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import styles from './Card.module.css';
 
@@ -12,6 +12,45 @@ export function Card({ title, action, children, className }: { title?: string; a
         </header>
       )}
       {children}
+    </section>
+  );
+}
+
+const readOpen = (key: string, fallback: boolean) => {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v === '1';
+  } catch {
+    return fallback;
+  }
+};
+
+/**
+ * Recuadro que se abre y se cierra tocando el título. Cerrado muestra sólo el título y un resumen.
+ * Cada dispositivo se acuerda de cómo lo dejaron (`foldId`). El contenido se arma recién al abrirlo.
+ */
+export function FoldCard({ foldId, title, summary, action, children, className, defaultOpen = false }: { foldId: string; title: string; summary?: ReactNode; action?: ReactNode; children: ReactNode; className?: string | undefined; defaultOpen?: boolean }) {
+  const key = `fold:${foldId}`;
+  const [open, setOpen] = useState(() => readOpen(key, defaultOpen));
+  const toggle = () => {
+    setOpen(!open);
+    try {
+      localStorage.setItem(key, open ? '0' : '1');
+    } catch {
+      // Sin almacenamiento igual se abre y cierra; sólo no se recuerda.
+    }
+  };
+  return (
+    <section className={[styles.card, !open && styles.folded, className].filter(Boolean).join(' ')}>
+      <header className={[styles.head, styles.foldHead].join(' ')}>
+        <button type="button" className={styles.foldToggle} aria-expanded={open} onClick={toggle}>
+          <Icon name="back" size={16} className={[styles.chevron, open && styles.chevronOpen].filter(Boolean).join(' ')} />
+          <h2>{title}</h2>
+          {summary !== undefined && <span className={`${styles.foldSummary} num`}>{summary}</span>}
+        </button>
+        {open && action}
+      </header>
+      {open && children}
     </section>
   );
 }

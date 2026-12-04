@@ -108,3 +108,54 @@
   align-items: center;
   gap: 16px;
 }
+
+/* Recuadro plegable: el título entero es el botón. */
+.folded .head {
+  margin-bottom: 0;
+}
+
+.foldHead {
+  flex-wrap: wrap;
+}
+
+.foldToggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.foldToggle h2 {
+  flex: none;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  color: var(--text-muted);
+  transform: rotate(180deg);
+  transition: transform 0.15s;
+}
+
+.chevronOpen {
+  transform: rotate(-90deg);
+}
+
+.foldSummary {
+  min-width: 0;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -10,7 +10,7 @@ import { BarChart, type Bar } from '@/components/reports/BarChart';
 import { SlowMoversCard } from '@/components/reports/SlowMovers';
 import { methodLabel, wholesaleReport, type WholesaleReport } from '@/database/repositories/wholesale';
 import { formatDuration, listScreenExits } from '@/database/repositories/screenExits';
-import { Card, StatCard } from '@/components/ui/Card';
+import { Card, FoldCard, StatCard } from '@/components/ui/Card';
 import { Input, Select } from '@/components/ui/Field';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { formatMoney } from '@/services/money';
@@ -153,7 +153,7 @@ export function ReportsPage() {
 
       <SlowMoversCard storeId={scope} className={styles.block} />
 
-      <Card title={`Salidas de la pantalla de venta (${exits.length})`} className={styles.block}>
+      <FoldCard foldId="reports:exits" title="Salidas de la pantalla de venta" summary={exits.length === 0 ? 'Ninguna' : `${exits.length} ${exits.length === 1 ? 'salida' : 'salidas'}`} className={styles.block}>
         {exits.length === 0 ? (
           <p className="muted">Nadie salió de la pantalla completa en este período.</p>
         ) : (
@@ -181,10 +181,10 @@ export function ReportsPage() {
           </div>
         )}
         <p className="muted">Minimizar, cambiar de programa o salir de pantalla completa, de quienes no tienen permiso para usar la PC libremente.</p>
-      </Card>
+      </FoldCard>
 
       {showCost && stock.length > 0 && (
-        <Card title="Stock valorizado (hoy)" className={styles.block}>
+        <FoldCard foldId="reports:stock" title="Stock valorizado (hoy)" summary={`${formatMoney(stock.reduce((t, s) => t + s.cost, 0))} a costo`} className={styles.block}>
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>
@@ -213,7 +213,7 @@ export function ReportsPage() {
             </table>
           </div>
           <p className="muted">No suma los productos con stock negativo ni los que no tienen costo cargado.</p>
-        </Card>
+        </FoldCard>
       )}
     </>
   );
@@ -299,11 +299,11 @@ function Report({ report, start, days, showCost, allStores }: { report: SalesRep
             </table>
             {report.common.count > 0 && <p className="muted">Incluye lo cobrado por productos comunes ({formatMoney(report.common.total)}), porque es plata que entró a la caja.</p>}
           </Card>
-          {allStores && report.byStore.length > 0 && <RankCard title="Por sucursal" rows={report.byStore} count="tickets" showCost={showCost} total={report.total} />}
-          <RankCard title="Por cajero" rows={report.byUser} count="tickets" showCost={showCost} total={report.total} />
-          <RankCard title="Por categoría" rows={report.byCategory} count="quantity" showCost={showCost} total={report.total} />
+          {allStores && report.byStore.length > 0 && <RankCard foldId="reports:stores" title="Por sucursal" noun={['sucursal', 'sucursales']} rows={report.byStore} count="tickets" showCost={showCost} total={report.total} />}
+          <RankCard foldId="reports:users" title="Por cajero" noun={['cajero', 'cajeros']} rows={report.byUser} count="tickets" showCost={showCost} total={report.total} />
+          <RankCard foldId="reports:categories" title="Por categoría" noun={['categoría', 'categorías']} rows={report.byCategory} count="quantity" showCost={showCost} total={report.total} />
         </div>
-        <RankCard title="Más vendidos" rows={report.byProduct} count="quantity" showCost={showCost} total={report.total} wide sortable limit={30} />
+        <RankCard foldId="reports:products" title="Más vendidos" noun={['producto', 'productos']} rows={report.byProduct} count="quantity" showCost={showCost} total={report.total} wide sortable />
       </div>
     </>
   );
@@ -313,7 +313,12 @@ function Report({ report, start, days, showCost, allStores }: { report: SalesRep
 function WholesaleCard({ report, showCost }: { report: WholesaleReport; showCost: boolean }) {
   const profit = report.total - report.cost;
   return (
-    <Card title={`Ventas extraordinarias · Mayorista (${report.tickets})`} className={styles.block}>
+    <FoldCard
+      foldId="reports:wholesale"
+      title="Ventas extraordinarias · Mayorista"
+      summary={report.tickets === 0 ? 'Sin ventas' : `${formatMoney(report.total)} · ${report.tickets} ${report.tickets === 1 ? 'ticket' : 'tickets'}`}
+      className={styles.block}
+    >
       {report.tickets === 0 ? (
         <p className="muted">No hubo ventas mayoristas en este período.</p>
       ) : (
@@ -351,20 +356,28 @@ function WholesaleCard({ report, showCost }: { report: WholesaleReport; showCost
         </>
       )}
       <p className="muted">No se suman a las ventas de arriba, a la caja ni al stock.</p>
-    </Card>
+    </FoldCard>
   );
 }
 
 type SortKey = 'total' | 'quantity' | 'profit';
 
-function RankCard({ title, rows, count, showCost, total, wide, sortable, limit }: { title: string; rows: Row[]; count: 'tickets' | 'quantity'; showCost: boolean; total: number; wide?: boolean; sortable?: boolean; limit?: number }) {
+/** Filas que se ven antes de tocar "Ver todos". */
+const RANK_PREVIEW = 10;
+
+function RankCard({ foldId, title, noun, rows, count, showCost, total, wide, sortable }: { foldId: string; title: string; noun: [string, string]; rows: Row[]; count: 'tickets' | 'quantity'; showCost: boolean; total: number; wide?: boolean; sortable?: boolean }) {
   const [sort, setSort] = useState<SortKey>('total');
+  const [all, setAll] = useState(false);
   const sorted = [...rows].sort((a, b) => (sort === 'quantity' ? b.quantity - a.quantity : sort === 'profit' ? b.total - b.cost - (a.total - a.cost) : b.total - a.total));
-  const shown = limit ? sorted.slice(0, limit) : sorted;
+  const shown = all ? sorted : sorted.slice(0, RANK_PREVIEW);
+  const leader = [...rows].sort((a, b) => b.total - a.total)[0];
+  const summary = rows.length === 0 ? 'Sin ventas' : `${rows.length} ${rows.length === 1 ? noun[0] : noun[1]} · 1º ${leader!.label}`;
 
   return (
-    <Card
+    <FoldCard
+      foldId={foldId}
       title={title}
+      summary={summary}
       className={wide ? styles.wide : undefined}
       action={
         sortable && (
@@ -406,7 +419,11 @@ function RankCard({ title, rows, count, showCost, total, wide, sortable, limit }
           </table>
         </div>
       )}
-      {limit && rows.length > limit && <p className="muted">Se muestran los primeros {limit} de {rows.length}.</p>}
-    </Card>
+      {rows.length > RANK_PREVIEW && (
+        <Button size="sm" className={styles.more} onClick={() => setAll(!all)}>
+          {all ? `Ver sólo los primeros ${RANK_PREVIEW}` : `Ver todos (${rows.length})`}
+        </Button>
+      )}
+    </FoldCard>
   );
 }

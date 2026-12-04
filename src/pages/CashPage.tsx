@@ -11,7 +11,7 @@ import type { PaymentMethod } from '@/types/domain';
 import { CashDetail, CashDetailModal, CloseCashModal, DifferenceBadge, MovementList, useUserNames, WithdrawModal } from '@/components/cash/CashModals';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Card, EmptyState } from '@/components/ui/Card';
+import { Card, EmptyState, FoldCard } from '@/components/ui/Card';
 import { Input, Select } from '@/components/ui/Field';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { peekDeviceId } from '@/database/meta';
@@ -292,7 +292,7 @@ function OtherCashes({ storeId }: { storeId: string }) {
   }, [storeId], []);
   if (others.length === 0) return null;
   return (
-    <Card title="Abiertas en otros dispositivos">
+    <FoldCard foldId="cash:others" title="Abiertas en otros dispositivos" summary={`${others.length} ${others.length === 1 ? 'caja' : 'cajas'}`}>
       <ul className={styles.rows}>
         {others.map((s) => (
           <li key={s.id}>
@@ -304,7 +304,7 @@ function OtherCashes({ storeId }: { storeId: string }) {
         ))}
       </ul>
       {openId && <CashDetailModal sessionId={openId} onClose={() => setOpenId(null)} />}
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -327,9 +327,11 @@ function CashHistory() {
 
   const visible = onlyDiff ? sessions.filter(({ session }) => !withinTolerance(difference(session) ?? 0)) : sessions;
   const storeName = (id: string) => stores.find((s) => s.id === id)?.name ?? '';
+  const withDiff = sessions.filter(({ session }) => session.closed_at && !withinTolerance(difference(session) ?? 0)).length;
+  const historySummary = `${sessions.length} ${sessions.length === 1 ? 'caja' : 'cajas'}${withDiff > 0 ? ` · ${withDiff} con diferencia` : ''}`;
 
   return (
-    <Card title="Historial de cajas" className={styles.history}>
+    <FoldCard foldId="cash:history" title="Historial de cajas" summary={historySummary} className={styles.history}>
       <div className={styles.filters}>
         <Input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} aria-label="Desde" />
         <Input type="date" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} aria-label="Hasta" />
@@ -385,6 +387,6 @@ function CashHistory() {
         </div>
       )}
       {openId && <CashDetailModal sessionId={openId} onClose={() => setOpenId(null)} />}
-    </Card>
+    </FoldCard>
   );
 }

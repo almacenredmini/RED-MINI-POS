@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ProductForm, type ProductFormValues } from '@/components/products/ProductForm';
+import { ProductSalesCard } from '@/components/products/ProductSalesCard';
 
 const EMPTY: ProductFormValues = {
   name: '',
@@ -158,6 +159,7 @@ export function ProductEditPage() {
           )
         }
       />
+      {id && <ProductSalesCard productId={id} />}
       <Modal
         open={confirmDelete}
         title="Eliminar producto"
