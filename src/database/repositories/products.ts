@@ -53,14 +53,19 @@ export async function findProductByBarcode(code: string): Promise<Product | unde
  * Búsqueda: código exacto primero; luego por prefijo de cada palabra (AND).
  * Usa el índice multi-entry `search_words` para la primera palabra y filtra el resto en memoria.
  */
-export async function searchProducts(query: string, limit = 50): Promise<Product[]> {
+export type ProductStatusFilter = 'all' | 'active' | 'inactive';
+
+const matchesStatus = (p: Product, status: ProductStatusFilter) => status === 'all' || (status === 'active' ? p.active : !p.active);
+
+export async function searchProducts(query: string, limit = 50, status: ProductStatusFilter = 'all'): Promise<Product[]> {
   const q = query.trim();
   if (q === '') {
-    const all = await db.products.orderBy('name').filter((p) => !p.deleted_at).limit(limit).toArray();
+    const all = await db.products.orderBy('name').filter((p) => !p.deleted_at && matchesStatus(p, status)).limit(limit).toArray();
     return all;
   }
 
-  const byCode = await findProductByBarcode(q);
+  const found = await findProductByBarcode(q);
+  const byCode = found && matchesStatus(found, status) ? found : undefined;
   const tokens = tokenize(q);
   const [first, ...rest] = tokens;
   if (!first) return byCode ? [byCode] : [];
@@ -69,7 +74,7 @@ export async function searchProducts(query: string, limit = 50): Promise<Product
     .where('search_words')
     .startsWith(first)
     .distinct()
-    .filter((p) => !p.deleted_at && rest.every((t) => p.search_words.some((w) => w.startsWith(t))))
+    .filter((p) => !p.deleted_at && matchesStatus(p, status) && rest.every((t) => p.search_words.some((w) => w.startsWith(t))))
     .limit(limit)
     .toArray();
 
@@ -198,6 +203,24 @@ export async function deleteProduct(id: string, userId: UUID | null = null): Pro
     await enqueue('products', id, 'upsert', toSyncProduct(removed));
     await syncBarcodes(id, [], deviceId);
     await logProductChange(p, removed, { source: 'manual', userId, deviceId });
+  });
+}
+
+/** Activa o desactiva varios de una vez. Un producto inactivo no se puede vender, pero sigue en el catálogo. Devuelve cuántos cambió. */
+export async function setProductsActive(ids: string[], active: boolean, userId: UUID | null = null): Promise<number> {
+  const deviceId = await getDeviceId();
+  return db.transaction('rw', TABLES, async () => {
+    let count = 0;
+    for (const id of new Set(ids)) {
+      const p = await db.products.get(id);
+      if (!p || p.deleted_at || p.active === active) continue;
+      const next = { ...touchMeta(p, deviceId), active };
+      await db.products.put(next);
+      await enqueue('products', id, 'upsert', toSyncProduct(next));
+      await logProductChange(p, next, { source: 'manual', userId, deviceId });
+      count++;
+    }
+    return count;
   });
 }
 

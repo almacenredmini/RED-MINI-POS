@@ -10,21 +10,26 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import { applyTheme, getTheme } from '@/services/theme';
 import { SyncRunner } from '@/components/layout/SyncRunner';
 import { UpdatePrompt } from '@/components/layout/UpdatePrompt';
+import { AppErrorBoundary, clearReloadFlag } from '@/components/layout/ErrorScreen';
 import { router } from './router';
 
 applyTheme(getTheme());
+// Arrancó bien: si más adelante falta un archivo por una versión nueva, puede recargar sola otra vez.
+setTimeout(clearReloadFlag, 15_000);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ToastProvider>
-      <DeviceProvider>
-        <AuthProvider>
-          <SyncRunner />
-          {/* Fuera del login: el modo sin Internet se instala apenas se abre la app. */}
-          <UpdatePrompt />
-          <RouterProvider router={router} />
-        </AuthProvider>
-      </DeviceProvider>
-    </ToastProvider>
+    <AppErrorBoundary>
+      <ToastProvider>
+        <DeviceProvider>
+          <AuthProvider>
+            <SyncRunner />
+            {/* Fuera del login: el modo sin Internet se instala apenas se abre la app. */}
+            <UpdatePrompt />
+            <RouterProvider router={router} />
+          </AuthProvider>
+        </DeviceProvider>
+      </ToastProvider>
+    </AppErrorBoundary>
   </StrictMode>,
 );

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PRINT } from './printSettings';
-import { sampleTicket } from './ticket';
+import { printHtml, sampleTicket } from './ticket';
 
 describe('ticket', () => {
   it('usa el ancho de papel elegido y los textos propios', () => {
@@ -15,5 +15,24 @@ describe('ticket', () => {
 
   it('escapa el texto para que no rompa el ticket', () => {
     expect(sampleTicket('<b>', null, { ...DEFAULT_PRINT, title: 'A & B' })).toContain('A &#38; B');
+  });
+});
+
+describe('imprimir en el celular', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('abre el ticket en su propia pestaña e imprime ahí (para guardarlo como PDF)', () => {
+    vi.useFakeTimers();
+    const written: string[] = [];
+    const tab = { document: { open: vi.fn(), write: (h: string) => written.push(h), close: vi.fn() }, addEventListener: vi.fn(), focus: vi.fn(), print: vi.fn(), close: vi.fn() };
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(pointer: coarse)' }));
+    vi.stubGlobal('window', { open: () => tab });
+    printHtml('<p>ticket</p>');
+    expect(written).toEqual(['<p>ticket</p>']);
+    vi.advanceTimersByTime(500);
+    expect(tab.print).toHaveBeenCalledOnce();
   });
 });

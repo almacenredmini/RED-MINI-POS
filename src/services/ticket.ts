@@ -106,8 +106,28 @@ export function sampleTicket(storeName: string, storeAddress: string | null, set
   );
 }
 
+/** Celular o tablet: el navegador no imprime desde un iframe oculto (no aparece "Guardar como PDF"). */
+const isTouchDevice = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+
+/** En el celular el ticket se abre en su propia pestaña y ahí se imprime: así se puede guardar como PDF y mandarlo por WhatsApp. */
+function printInTab(html: string): boolean {
+  const tab = window.open('', '_blank');
+  if (!tab) return false;
+  tab.document.open();
+  tab.document.write(html);
+  tab.document.close();
+  tab.addEventListener('afterprint', () => tab.close());
+  // Un momento para que el ticket termine de dibujarse antes de abrir la impresión.
+  setTimeout(() => {
+    tab.focus();
+    tab.print();
+  }, 400);
+  return true;
+}
+
 /** Imprime en un iframe oculto para no sacar al vendedor de la pantalla. La venta ya está guardada antes de llamar a esto. */
 export function printHtml(html: string): void {
+  if (isTouchDevice() && printInTab(html)) return;
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
   frame.srcdoc = html;

@@ -1,6 +1,7 @@
 import { lazy } from 'react';
 import { createHashRouter, Navigate } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
+import { RouteError } from '@/components/layout/ErrorScreen';
 import { RequirePermission } from '@/components/layout/RequirePermission';
 import { ButtonLink } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/Card';
@@ -35,46 +36,53 @@ const SupplierInvoicePage = lazy(() => import('@/pages/SupplierInvoicePage').the
 export const router = createHashRouter([
   {
     element: <AppShell />,
+    errorElement: <RouteError />,
     children: [
-      // Todos arrancan en Vender; quien no puede vender va a su primera pantalla permitida.
-      { index: true, element: <Navigate to="/vender" replace /> },
-      { path: 'inicio', element: <RequirePermission permission="reports.view"><DashboardPage /></RequirePermission> },
-      { path: 'productos', element: <RequirePermission permission="products.edit"><ProductsPage /></RequirePermission> },
-      { path: 'productos/promociones', element: <RequirePermission permission="products.edit_price"><PromotionsPage /></RequirePermission> },
-      { path: 'productos/descuentos', element: <RequirePermission permission="sales.discount"><DiscountsPage /></RequirePermission> },
-      { path: 'productos/nuevo', element: <RequirePermission permission="products.edit"><ProductEditPage /></RequirePermission> },
-      { path: 'productos/:id', element: <RequirePermission permission="products.edit"><ProductEditPage /></RequirePermission> },
-      { path: 'escanear', element: <RequirePermission permission="products.edit"><ScanPage /></RequirePermission> },
-      { path: 'ajustes', element: <RequirePermission permission="settings.manage"><SettingsPage /></RequirePermission> },
-      { path: 'usuarios', element: <RequirePermission permission="users.manage"><UsersPage /></RequirePermission> },
-      { path: 'corte', element: <RequirePermission permission="cash.manage"><CashPage /></RequirePermission> },
-      { path: 'caja', element: <Navigate to="/corte" replace /> },
-      { path: 'ventas', element: <Navigate to="/vender" replace /> },
-      { path: 'vender', element: <RequirePermission permission="sales.create"><PosPage /></RequirePermission> },
-      { path: 'horarios', element: <RequirePermission permission="schedules.manage"><SchedulesPage /></RequirePermission> },
-      { path: 'mayorista', element: <RequirePermission permission="wholesale.manage"><WholesalePage /></RequirePermission> },
-      { path: 'mayorista/nuevo', element: <RequirePermission permission="wholesale.manage"><WholesaleEditPage /></RequirePermission> },
-      { path: 'mayorista/:id', element: <RequirePermission permission="wholesale.manage"><WholesaleEditPage /></RequirePermission> },
-      { path: 'cuentas', element: <RequirePermission permission="accounts.manage"><AccountsPage /></RequirePermission> },
-      { path: 'inventario/descargar', element: <RequirePermission permission="stock.adjust"><UnloadPage /></RequirePermission> },
-      { path: 'inventario', element: <RequirePermission permission="stock.adjust"><InventoryPage /></RequirePermission> },
-      { path: 'compras', element: <RequirePermission permission="purchases.manage"><PurchasesPage /></RequirePermission> },
-      { path: 'compras/boletas/nueva', element: <RequirePermission permission="purchases.manage"><SupplierInvoicePage /></RequirePermission> },
-      { path: 'compras/boletas/:id', element: <RequirePermission permission="purchases.manage"><SupplierInvoicePage /></RequirePermission> },
-      { path: 'compras/nueva', element: <RequirePermission permission="purchases.manage"><PurchaseEditPage /></RequirePermission> },
-      { path: 'compras/:id', element: <RequirePermission permission="purchases.manage"><PurchaseEditPage /></RequirePermission> },
-      { path: 'en-vivo', element: <RequirePermission permission="cash.manage"><LivePage /></RequirePermission> },
       {
-        path: 'reportes',
-        element: <RequirePermission permission="reports.view"><ReportsPage /></RequirePermission>,
-      },
-      {
-        path: '*',
-        element: (
-          <EmptyState icon="alert" title="Página no encontrada">
-            <ButtonLink to="/" variant="primary">Ir al inicio</ButtonLink>
-          </EmptyState>
-        ),
+        // Si una pantalla falla, el error se muestra adentro del menú: se puede volver a Vender sin recargar.
+        errorElement: <RouteError />,
+        children: [
+          // Todos arrancan en Vender; quien no puede vender va a su primera pantalla permitida.
+          { index: true, element: <Navigate to="/vender" replace /> },
+          { path: 'inicio', element: <RequirePermission permission="reports.view"><DashboardPage /></RequirePermission> },
+          { path: 'productos', element: <RequirePermission permission="products.edit"><ProductsPage /></RequirePermission> },
+          { path: 'productos/promociones', element: <RequirePermission permission="products.edit_price"><PromotionsPage /></RequirePermission> },
+          { path: 'productos/descuentos', element: <RequirePermission permission="sales.discount"><DiscountsPage /></RequirePermission> },
+          { path: 'productos/nuevo', element: <RequirePermission permission="products.edit"><ProductEditPage /></RequirePermission> },
+          { path: 'productos/:id', element: <RequirePermission permission="products.edit"><ProductEditPage /></RequirePermission> },
+          { path: 'escanear', element: <RequirePermission permission="products.edit"><ScanPage /></RequirePermission> },
+          { path: 'ajustes', element: <RequirePermission permission="settings.manage"><SettingsPage /></RequirePermission> },
+          { path: 'usuarios', element: <RequirePermission permission="users.manage"><UsersPage /></RequirePermission> },
+          { path: 'corte', element: <RequirePermission permission="cash.manage"><CashPage /></RequirePermission> },
+          { path: 'caja', element: <Navigate to="/corte" replace /> },
+          { path: 'ventas', element: <Navigate to="/vender" replace /> },
+          { path: 'vender', element: <RequirePermission permission="sales.create"><PosPage /></RequirePermission> },
+          { path: 'horarios', element: <RequirePermission permission="schedules.manage"><SchedulesPage /></RequirePermission> },
+          { path: 'mayorista', element: <RequirePermission permission="wholesale.manage"><WholesalePage /></RequirePermission> },
+          { path: 'mayorista/nuevo', element: <RequirePermission permission="wholesale.manage"><WholesaleEditPage /></RequirePermission> },
+          { path: 'mayorista/:id', element: <RequirePermission permission="wholesale.manage"><WholesaleEditPage /></RequirePermission> },
+          { path: 'cuentas', element: <RequirePermission permission="accounts.manage"><AccountsPage /></RequirePermission> },
+          { path: 'inventario/descargar', element: <RequirePermission permission="stock.adjust"><UnloadPage /></RequirePermission> },
+          { path: 'inventario', element: <RequirePermission permission="stock.adjust"><InventoryPage /></RequirePermission> },
+          { path: 'compras', element: <RequirePermission permission="purchases.manage"><PurchasesPage /></RequirePermission> },
+          { path: 'compras/boletas/nueva', element: <RequirePermission permission="purchases.manage"><SupplierInvoicePage /></RequirePermission> },
+          { path: 'compras/boletas/:id', element: <RequirePermission permission="purchases.manage"><SupplierInvoicePage /></RequirePermission> },
+          { path: 'compras/nueva', element: <RequirePermission permission="purchases.manage"><PurchaseEditPage /></RequirePermission> },
+          { path: 'compras/:id', element: <RequirePermission permission="purchases.manage"><PurchaseEditPage /></RequirePermission> },
+          { path: 'en-vivo', element: <RequirePermission permission="cash.manage"><LivePage /></RequirePermission> },
+          {
+            path: 'reportes',
+            element: <RequirePermission permission="reports.view"><ReportsPage /></RequirePermission>,
+          },
+          {
+            path: '*',
+            element: (
+              <EmptyState icon="alert" title="Página no encontrada">
+                <ButtonLink to="/" variant="primary">Ir al inicio</ButtonLink>
+              </EmptyState>
+            ),
+          },
+        ],
       },
     ],
   },

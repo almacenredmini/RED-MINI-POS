@@ -36,3 +36,9 @@
   max-height: 240px;
   overflow: auto;
 }
+
+.searchRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}

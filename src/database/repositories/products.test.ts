@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db';
-import { deleteProduct, deleteProducts, DuplicateBarcodeError, findProductByBarcode, saveProduct, searchProducts, type ProductInput } from './products';
+import { deleteProduct, deleteProducts, DuplicateBarcodeError, findProductByBarcode, saveProduct, searchProducts, setProductsActive, type ProductInput } from './products';
 
 const base: ProductInput = {
   name: 'Fernet Branca 750 ml',
@@ -89,5 +89,19 @@ describe('productos', () => {
     await deleteProduct(c.id);
     expect(await deleteProducts([a.id, b.id, c.id, a.id])).toBe(2);
     expect((await db.products.toArray()).filter((p) => !p.deleted_at)).toHaveLength(0);
+  });
+
+  it('desactiva y reactiva varios, y la búsqueda filtra por estado', async () => {
+    const a = await saveProduct(base);
+    const b = await saveProduct({ ...base, name: 'Fernet chico', barcodes: ['7790290009999'] });
+    expect(await setProductsActive([a.id, b.id], false)).toBe(2);
+    expect(await setProductsActive([a.id], false)).toBe(0);
+    expect((await searchProducts('', 50, 'inactive')).map((p) => p.id).sort()).toEqual([a.id, b.id].sort());
+    expect(await searchProducts('fernet', 50, 'active')).toHaveLength(0);
+    expect(await searchProducts('7790290001234', 50, 'active')).toHaveLength(0);
+    expect(await setProductsActive([a.id], true)).toBe(1);
+    expect((await searchProducts('fernet', 50, 'active')).map((p) => p.id)).toEqual([a.id]);
+    const changes = await db.product_changes.toArray();
+    expect(changes.filter((c) => c.product_id === a.id && c.action === 'updated')).toHaveLength(2);
   });
 });

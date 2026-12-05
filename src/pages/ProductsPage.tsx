@@ -2,7 +2,7 @@ import { useMemo, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/database/db';
-import { deleteProducts, findProductByBarcode, searchProducts } from '@/database/repositories/products';
+import { deleteProducts, findProductByBarcode, searchProducts, setProductsActive, type ProductStatusFilter } from '@/database/repositories/products';
 import { listCategories } from '@/database/repositories/categories';
 import { effectiveMinStock, getAutoMinMap } from '@/database/repositories/minStock';
 import { getStockMap } from '@/database/repositories/stores';
@@ -13,12 +13,13 @@ import { useKeyboardWedge } from '@/scanner/useKeyboardWedge';
 import { ScannerModal } from '@/scanner/ScannerModal';
 import { ButtonLink, Button } from '@/components/ui/Button';
 import { Card, EmptyState } from '@/components/ui/Card';
-import { Input } from '@/components/ui/Field';
+import { Input, Select } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useToast } from '@/contexts/ToastContext';
 import { ProductRow } from '@/components/products/ProductRow';
 import { CategoriesModal } from '@/components/products/CategoriesModal';
+import type { Product } from '@/types/domain';
 import styles from './ProductsPage.module.css';
 
 export function ProductsPage() {
@@ -30,13 +31,15 @@ export function ProductsPage() {
   const [scanning, setScanning] = useState(false);
   const [editingCategories, setEditingCategories] = useState(false);
   const q = useDebounce(query);
-  // Modo selección para borrar varios juntos: id → nombre (el nombre sirve para confirmar aunque cambie la búsqueda).
-  const [picked, setPicked] = useState<Map<string, string> | null>(null);
+  const [status, setStatus] = useState<ProductStatusFilter>('all');
+  // Modo selección para activar, desactivar o borrar varios juntos: se guarda el producto (sirve para confirmar aunque cambie la búsqueda).
+  const [picked, setPicked] = useState<Map<string, Product> | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const results = useLiveQuery(() => searchProducts(q, 200), [q]);
+  const results = useLiveQuery(() => searchProducts(q, 200, status), [q, status]);
   const total = useLiveQuery(() => db.products.filter((p) => !p.deleted_at).count(), [], 0);
+  const inactive = useLiveQuery(() => db.products.filter((p) => !p.deleted_at && !p.active).count(), [], 0);
   const categories = useLiveQuery(listCategories, [], []);
   const stock = useLiveQuery(() => getStockMap(store.id), [store.id], new Map<string, number>());
   const autoMin = useLiveQuery(() => getAutoMinMap(store.id), [store.id], new Map());
@@ -58,11 +61,11 @@ export function ProductsPage() {
     if (p) navigate(`/productos/${p.id}`);
   };
 
-  const toggle = (id: string, name: string) =>
+  const toggle = (p: Product) =>
     setPicked((prev) => {
       const next = new Map(prev);
-      if (next.has(id)) next.delete(id);
-      else next.set(id, name);
+      if (next.has(p.id)) next.delete(p.id);
+      else next.set(p.id, p);
       return next;
     });
   const allPicked = !!picked && !!results?.length && results.every((p) => picked.has(p.id));
@@ -71,7 +74,7 @@ export function ProductsPage() {
       const next = new Map(prev);
       for (const p of results ?? []) {
         if (allPicked) next.delete(p.id);
-        else next.set(p.id, p.name);
+        else next.set(p.id, p);
       }
       return next;
     });
@@ -82,7 +85,7 @@ export function ProductsPage() {
 
   const onDeleteMany = async () => {
     if (!picked?.size) return;
-    setDeleting(true);
+    setBusy(true);
     try {
       const n = await deleteProducts([...picked.keys()], user?.id ?? null);
       toast(n === 1 ? 'Se eliminó 1 producto' : `Se eliminaron ${n} productos`, 'success');
@@ -90,21 +93,38 @@ export function ProductsPage() {
     } catch {
       toast('No se pudieron eliminar los productos', 'error');
     } finally {
-      setDeleting(false);
+      setBusy(false);
     }
   };
-  const pickedNames = picked ? [...picked.values()] : [];
+
+  /** Desactivar no borra nada: el producto queda en el catálogo, no se puede vender y se reactiva cuando quieras. */
+  const onSetActive = async (active: boolean) => {
+    if (!picked?.size) return;
+    setBusy(true);
+    try {
+      const n = await setProductsActive([...picked.keys()], active, user?.id ?? null);
+      const word = active ? (n === 1 ? 'activó' : 'activaron') : n === 1 ? 'desactivó' : 'desactivaron';
+      toast(n === 1 ? `Se ${word} 1 producto` : `Se ${word} ${n} productos`, 'success');
+      stopPicking();
+    } catch {
+      toast('No se pudieron cambiar los productos', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pickedList = picked ? [...picked.values()] : [];
+  const pickedNames = pickedList.map((p) => p.name);
+  const anyActive = pickedList.some((p) => p.active);
+  const anyInactive = pickedList.some((p) => !p.active);
 
   return (
     <>
       <PageHeader
         title="Productos"
-        subtitle={`${total} ${total === 1 ? 'producto' : 'productos'} en el catálogo`}
+        subtitle={`${total} ${total === 1 ? 'producto' : 'productos'} en el catálogo${inactive ? ` · ${inactive} ${inactive === 1 ? 'inactivo' : 'inactivos'}` : ''}`}
         actions={
           <>
-            <Button icon="trash" onClick={() => (picked ? stopPicking() : setPicked(new Map()))}>
-              {picked ? 'Cancelar selección' : 'Borrar varios'}
-            </Button>
+            <Button onClick={() => (picked ? stopPicking() : setPicked(new Map()))}>{picked ? 'Cancelar selección' : 'Seleccionar varios'}</Button>
             <Button onClick={() => setEditingCategories(true)}>Categorías</Button>
             {can('products.edit_price') && (
               <Button icon="cash" onClick={() => navigate('/productos/promociones')}>
@@ -127,16 +147,23 @@ export function ProductsPage() {
       />
 
       <div className={styles.search}>
-        <Input
-          type="search"
-          prefix="⌕"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={onSearchKey}
-          placeholder="Buscar por nombre o código…"
-          autoComplete="off"
-          aria-label="Buscar productos"
-        />
+        <div className={styles.searchRow}>
+          <Input
+            type="search"
+            prefix="⌕"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={onSearchKey}
+            placeholder="Buscar por nombre o código…"
+            autoComplete="off"
+            aria-label="Buscar productos"
+          />
+          <Select value={status} onChange={(e) => setStatus(e.target.value as ProductStatusFilter)} aria-label="Estado">
+            <option value="all">Todos</option>
+            <option value="active">Activos</option>
+            <option value="inactive">Inactivos{inactive ? ` (${inactive})` : ''}</option>
+          </Select>
+        </div>
         {picked && (
           <div className={styles.pickBar}>
             <span className={styles.pickCount}>
@@ -148,7 +175,13 @@ export function ProductsPage() {
             <Button size="sm" onClick={stopPicking}>
               Cancelar
             </Button>
-            <Button size="sm" variant="danger" icon="trash" disabled={picked.size === 0} onClick={() => setConfirmDelete(true)}>
+            <Button size="sm" disabled={busy || !anyActive} onClick={() => void onSetActive(false)}>
+              Desactivar
+            </Button>
+            <Button size="sm" disabled={busy || !anyInactive} onClick={() => void onSetActive(true)}>
+              Activar
+            </Button>
+            <Button size="sm" variant="danger" icon="trash" disabled={busy || picked.size === 0} onClick={() => setConfirmDelete(true)}>
               Eliminar ({picked.size})
             </Button>
           </div>
@@ -157,7 +190,9 @@ export function ProductsPage() {
 
       <Card className={styles.list}>
         {results === undefined ? null : results.length === 0 ? (
-          q ? (
+          status !== 'all' && !q ? (
+            <EmptyState icon="products" title={status === 'inactive' ? 'No hay productos inactivos' : 'No hay productos activos'} />
+          ) : q ? (
             <EmptyState icon="search" title="Sin resultados">
               <p>No hay productos que coincidan con “{q}”.</p>
               <ButtonLink to={`/productos/nuevo?nombre=${encodeURIComponent(q)}`} variant="primary" icon="plus">
@@ -181,7 +216,7 @@ export function ProductsPage() {
               stock={stock.get(p.id) ?? 0}
               showMargin={can('products.view_cost')}
               minStock={effectiveMinStock(p, autoMin)}
-              {...(picked && { selected: picked.has(p.id), onToggle: () => toggle(p.id, p.name) })}
+              {...(picked && { selected: picked.has(p.id), onToggle: () => toggle(p) })}
             />
           ))
         )}
@@ -196,13 +231,13 @@ export function ProductsPage() {
         footer={
           <>
             <Button onClick={() => setConfirmDelete(false)}>Cancelar</Button>
-            <Button variant="danger" disabled={deleting} onClick={() => void onDeleteMany()}>
-              {deleting ? 'Eliminando…' : 'Eliminar'}
+            <Button variant="danger" disabled={busy} onClick={() => void onDeleteMany()}>
+              {busy ? 'Eliminando…' : 'Eliminar'}
             </Button>
           </>
         }
       >
-        <p>Dejan de aparecer en el catálogo y en la venta. El historial de ventas y movimientos se conserva.</p>
+        <p>Dejan de aparecer en el catálogo y en la venta. El historial de ventas y movimientos se conserva. Si solo no los usás por ahora, mejor desactivalos: los podés volver a activar.</p>
         <ul className={styles.pickList}>
           {pickedNames.slice(0, 12).map((n, i) => (
             <li key={i}>{n}</li>
