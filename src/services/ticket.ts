@@ -109,14 +109,35 @@ export function sampleTicket(storeName: string, storeAddress: string | null, set
 /** Celular o tablet: el navegador no imprime desde un iframe oculto (no aparece "Guardar como PDF"). */
 const isTouchDevice = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
 
+/**
+ * Botones para la pestaña del ticket en el celular. Con la app instalada en el iPhone la pestaña no tiene barra
+ * del navegador: sin "Volver" no hay forma de salir. No salen en la impresión ni en el PDF.
+ */
+const TAB_HEAD = `<meta name="viewport" content="width=device-width, initial-scale=1"><style>
+.tab-bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #ddd; font-family: system-ui, sans-serif; }
+.tab-bar button { flex: 1; padding: 14px 10px; border: 1px solid #222; border-radius: 10px; background: #fff; color: #000; font: 600 16px system-ui, sans-serif; }
+.tab-bar button.main { background: #000; color: #fff; }
+body { padding-bottom: 110px !important; }
+@media print { .tab-bar { display: none !important; } body { padding-bottom: 6mm !important; } }
+</style>`;
+const TAB_BAR = '<div class="tab-bar"><button type="button" id="tab-back">Volver a la app</button><button type="button" class="main" id="tab-print">Imprimir / PDF</button></div>';
+
 /** En el celular el ticket se abre en su propia pestaña y ahí se imprime: así se puede guardar como PDF y mandarlo por WhatsApp. */
 function printInTab(html: string): boolean {
   const tab = window.open('', '_blank');
   if (!tab) return false;
+  const appUrl = location.href;
   tab.document.open();
-  tab.document.write(html);
+  tab.document.write(html.replace('</head>', `${TAB_HEAD}</head>`).replace('</body>', `${TAB_BAR}</body>`));
   tab.document.close();
-  tab.addEventListener('afterprint', () => tab.close());
+  tab.document.getElementById('tab-print')?.addEventListener('click', () => tab.print());
+  tab.document.getElementById('tab-back')?.addEventListener('click', () => {
+    tab.close();
+    // Si el sistema no deja cerrarla, vuelve a la app en esa misma pestaña.
+    setTimeout(() => {
+      if (!tab.closed) tab.location.replace(window.closed ? appUrl : location.href);
+    }, 300);
+  });
   // Un momento para que el ticket termine de dibujarse antes de abrir la impresión.
   setTimeout(() => {
     tab.focus();
