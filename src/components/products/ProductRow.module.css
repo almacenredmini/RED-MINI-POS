@@ -68,3 +68,28 @@
     text-align: right;
   }
 }
+
+.pickable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.selected,
+.selected:hover {
+  background: var(--accent-soft, var(--surface-hover));
+}
+
+.lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.check {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}

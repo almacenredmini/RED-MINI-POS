@@ -16,3 +16,23 @@
   padding: 0;
   overflow: hidden;
 }
+
+.pickBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pickCount {
+  margin-right: auto;
+  font-weight: 600;
+}
+
+.pickList {
+  margin: 12px 0 0;
+  padding-left: 20px;
+  max-height: 240px;
+  overflow: auto;
+}

@@ -201,6 +201,18 @@ export async function deleteProduct(id: string, userId: UUID | null = null): Pro
   });
 }
 
+/** Borra varios de una vez (los mismos pasos que uno solo, cada uno con su registro de cambio). Devuelve cuántos borró. */
+export async function deleteProducts(ids: string[], userId: UUID | null = null): Promise<number> {
+  let count = 0;
+  for (const id of new Set(ids)) {
+    const p = await db.products.get(id);
+    if (!p || p.deleted_at) continue;
+    await deleteProduct(id, userId);
+    count++;
+  }
+  return count;
+}
+
 /** Los productos sin el campo (cargados antes) controlan stock. */
 export const tracksStock = (p: Pick<Product, 'track_stock'> | undefined) => p?.track_stock !== false;
 

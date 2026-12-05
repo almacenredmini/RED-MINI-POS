@@ -2,7 +2,7 @@ import { useMemo, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/database/db';
-import { findProductByBarcode, searchProducts } from '@/database/repositories/products';
+import { deleteProducts, findProductByBarcode, searchProducts } from '@/database/repositories/products';
 import { listCategories } from '@/database/repositories/categories';
 import { effectiveMinStock, getAutoMinMap } from '@/database/repositories/minStock';
 import { getStockMap } from '@/database/repositories/stores';
@@ -14,7 +14,9 @@ import { ScannerModal } from '@/scanner/ScannerModal';
 import { ButtonLink, Button } from '@/components/ui/Button';
 import { Card, EmptyState } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Field';
+import { Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { useToast } from '@/contexts/ToastContext';
 import { ProductRow } from '@/components/products/ProductRow';
 import { CategoriesModal } from '@/components/products/CategoriesModal';
 import styles from './ProductsPage.module.css';
@@ -22,11 +24,16 @@ import styles from './ProductsPage.module.css';
 export function ProductsPage() {
   const navigate = useNavigate();
   const store = useCurrentStore();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const toast = useToast();
   const [query, setQuery] = useState('');
   const [scanning, setScanning] = useState(false);
   const [editingCategories, setEditingCategories] = useState(false);
   const q = useDebounce(query);
+  // Modo selección para borrar varios juntos: id → nombre (el nombre sirve para confirmar aunque cambie la búsqueda).
+  const [picked, setPicked] = useState<Map<string, string> | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const results = useLiveQuery(() => searchProducts(q, 200), [q]);
   const total = useLiveQuery(() => db.products.filter((p) => !p.deleted_at).count(), [], 0);
@@ -51,6 +58,43 @@ export function ProductsPage() {
     if (p) navigate(`/productos/${p.id}`);
   };
 
+  const toggle = (id: string, name: string) =>
+    setPicked((prev) => {
+      const next = new Map(prev);
+      if (next.has(id)) next.delete(id);
+      else next.set(id, name);
+      return next;
+    });
+  const allPicked = !!picked && !!results?.length && results.every((p) => picked.has(p.id));
+  const toggleAll = () =>
+    setPicked((prev) => {
+      const next = new Map(prev);
+      for (const p of results ?? []) {
+        if (allPicked) next.delete(p.id);
+        else next.set(p.id, p.name);
+      }
+      return next;
+    });
+  const stopPicking = () => {
+    setPicked(null);
+    setConfirmDelete(false);
+  };
+
+  const onDeleteMany = async () => {
+    if (!picked?.size) return;
+    setDeleting(true);
+    try {
+      const n = await deleteProducts([...picked.keys()], user?.id ?? null);
+      toast(n === 1 ? 'Se eliminó 1 producto' : `Se eliminaron ${n} productos`, 'success');
+      stopPicking();
+    } catch {
+      toast('No se pudieron eliminar los productos', 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+  const pickedNames = picked ? [...picked.values()] : [];
+
   return (
     <>
       <PageHeader
@@ -58,6 +102,9 @@ export function ProductsPage() {
         subtitle={`${total} ${total === 1 ? 'producto' : 'productos'} en el catálogo`}
         actions={
           <>
+            <Button icon="trash" onClick={() => (picked ? stopPicking() : setPicked(new Map()))}>
+              {picked ? 'Cancelar selección' : 'Borrar varios'}
+            </Button>
             <Button onClick={() => setEditingCategories(true)}>Categorías</Button>
             {can('products.edit_price') && (
               <Button icon="cash" onClick={() => navigate('/productos/promociones')}>
@@ -90,6 +137,22 @@ export function ProductsPage() {
           autoComplete="off"
           aria-label="Buscar productos"
         />
+        {picked && (
+          <div className={styles.pickBar}>
+            <span className={styles.pickCount}>
+              {picked.size} {picked.size === 1 ? 'seleccionado' : 'seleccionados'}
+            </span>
+            <Button size="sm" onClick={toggleAll} disabled={!results?.length}>
+              {allPicked ? 'Quitar los de la lista' : `Seleccionar los de la lista (${results?.length ?? 0})`}
+            </Button>
+            <Button size="sm" onClick={stopPicking}>
+              Cancelar
+            </Button>
+            <Button size="sm" variant="danger" icon="trash" disabled={picked.size === 0} onClick={() => setConfirmDelete(true)}>
+              Eliminar ({picked.size})
+            </Button>
+          </div>
+        )}
       </div>
 
       <Card className={styles.list}>
@@ -111,13 +174,42 @@ export function ProductsPage() {
           )
         ) : (
           results.map((p) => (
-            <ProductRow key={p.id} product={p} categoryName={p.category_id ? categoryName.get(p.category_id) : undefined} stock={stock.get(p.id) ?? 0} showMargin={can('products.view_cost')} minStock={effectiveMinStock(p, autoMin)} />
+            <ProductRow
+              key={p.id}
+              product={p}
+              categoryName={p.category_id ? categoryName.get(p.category_id) : undefined}
+              stock={stock.get(p.id) ?? 0}
+              showMargin={can('products.view_cost')}
+              minStock={effectiveMinStock(p, autoMin)}
+              {...(picked && { selected: picked.has(p.id), onToggle: () => toggle(p.id, p.name) })}
+            />
           ))
         )}
       </Card>
 
       <ScannerModal open={scanning} onClose={() => setScanning(false)} onDetected={(c) => void openByCode(c)} />
       {editingCategories && <CategoriesModal onClose={() => setEditingCategories(false)} />}
+      <Modal
+        open={confirmDelete}
+        title={pickedNames.length === 1 ? 'Eliminar 1 producto' : `Eliminar ${pickedNames.length} productos`}
+        onClose={() => setConfirmDelete(false)}
+        footer={
+          <>
+            <Button onClick={() => setConfirmDelete(false)}>Cancelar</Button>
+            <Button variant="danger" disabled={deleting} onClick={() => void onDeleteMany()}>
+              {deleting ? 'Eliminando…' : 'Eliminar'}
+            </Button>
+          </>
+        }
+      >
+        <p>Dejan de aparecer en el catálogo y en la venta. El historial de ventas y movimientos se conserva.</p>
+        <ul className={styles.pickList}>
+          {pickedNames.slice(0, 12).map((n, i) => (
+            <li key={i}>{n}</li>
+          ))}
+          {pickedNames.length > 12 && <li className="muted">y {pickedNames.length - 12} más</li>}
+        </ul>
+      </Modal>
     </>
   );
 }

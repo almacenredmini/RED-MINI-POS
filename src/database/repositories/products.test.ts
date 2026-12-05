@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db';
-import { deleteProduct, DuplicateBarcodeError, findProductByBarcode, saveProduct, searchProducts, type ProductInput } from './products';
+import { deleteProduct, deleteProducts, DuplicateBarcodeError, findProductByBarcode, saveProduct, searchProducts, type ProductInput } from './products';
 
 const base: ProductInput = {
   name: 'Fernet Branca 750 ml',
@@ -80,5 +80,14 @@ describe('productos', () => {
     expect(await findProductByBarcode('7790290001234')).toBeUndefined();
     const again = await saveProduct({ ...base, name: 'Fernet nuevo' });
     expect((await findProductByBarcode('7790290001234'))?.id).toBe(again.id);
+  });
+
+  it('borra varios de una vez y no cuenta los que ya estaban borrados', async () => {
+    const a = await saveProduct(base);
+    const b = await saveProduct({ ...base, name: 'Coca', barcodes: ['7790895000997'] });
+    const c = await saveProduct({ ...base, name: 'Agua', barcodes: [] });
+    await deleteProduct(c.id);
+    expect(await deleteProducts([a.id, b.id, c.id, a.id])).toBe(2);
+    expect((await db.products.toArray()).filter((p) => !p.deleted_at)).toHaveLength(0);
   });
 });

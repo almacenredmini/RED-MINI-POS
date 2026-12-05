@@ -10,18 +10,23 @@ interface Props {
   stock: number;
   showMargin: boolean;
   minStock: number;
+  /** En modo selección la fila marca/desmarca en vez de abrir el producto. */
+  selected?: boolean;
+  onToggle?: () => void;
 }
 
-export function ProductRow({ product: p, categoryName, stock, showMargin, minStock }: Props) {
+export function ProductRow({ product: p, categoryName, stock, showMargin, minStock, selected, onToggle }: Props) {
   const margin = marginPct(p.cost_cents, p.price_cents);
   const low = stock <= minStock;
 
-  return (
-    <Link to={`/productos/${p.id}`} className={styles.row}>
-      <div className={styles.main}>
-        <span className={styles.name}>{p.name}</span>
-        <span className={styles.meta}>{categoryName ?? 'Sin categoría'}</span>
-      </div>
+  const main = (
+    <div className={styles.main}>
+      <span className={styles.name}>{p.name}</span>
+      <span className={styles.meta}>{categoryName ?? 'Sin categoría'}</span>
+    </div>
+  );
+  const cols = (
+    <>
       <div className={`${styles.col} ${styles.hideSm} num`}>
         <span className={styles.label}>Margen</span>
         {!showMargin || margin === null ? '—' : `${margin.toFixed(0)}%`}
@@ -34,6 +39,25 @@ export function ProductRow({ product: p, categoryName, stock, showMargin, minSto
         {formatMoney(p.price_cents)}
         {!p.active && <Badge>Inactivo</Badge>}
       </div>
+    </>
+  );
+
+  if (onToggle) {
+    return (
+      <label className={`${styles.row} ${styles.pickable} ${selected ? styles.selected : ''}`}>
+        <span className={styles.lead}>
+          <input type="checkbox" className={styles.check} checked={!!selected} onChange={onToggle} />
+          {main}
+        </span>
+        {cols}
+      </label>
+    );
+  }
+
+  return (
+    <Link to={`/productos/${p.id}`} className={styles.row}>
+      {main}
+      {cols}
     </Link>
   );
 }
