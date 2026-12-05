@@ -1,0 +1,140 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.section {
+  margin: 0 0 12px;
+  font-size: 1rem;
+}
+
+.cashes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.cash {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cash:hover {
+  border-color: var(--accent);
+}
+
+.cashTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.cashTotal {
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.tickets {
+  margin-top: 4px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.list li:last-child {
+  border-bottom: 0;
+}
+
+.time {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  padding-top: 1px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.items {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.amount strong {
+  font-size: 1rem;
+}
+
+.voided .items,
+.voided .amount strong {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* En la PC la hora va en su columna; en el celular, al lado del nombre, así el detalle usa todo el ancho. */
+.whoTime {
+  display: none;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+@media (max-width: 600px) {
+  .list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .time {
+    display: none;
+  }
+
+  .whoTime {
+    display: inline;
+  }
+}

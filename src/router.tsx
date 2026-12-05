@@ -15,6 +15,7 @@ const UnloadPage = lazy(() => import('@/pages/UnloadPage').then((m) => ({ defaul
 const PromotionsPage = lazy(() => import('@/pages/PromotionsPage').then((m) => ({ default: m.PromotionsPage })));
 const DiscountsPage = lazy(() => import('@/pages/DiscountsPage').then((m) => ({ default: m.DiscountsPage })));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const LivePage = lazy(() => import('@/pages/LivePage').then((m) => ({ default: m.LivePage })));
 const ReportsPage = lazy(() => import('@/pages/ReportsPage').then((m) => ({ default: m.ReportsPage })));
 const UsersPage = lazy(() => import('@/pages/UsersPage').then((m) => ({ default: m.UsersPage })));
 const AccountsPage = lazy(() => import('@/pages/AccountsPage').then((m) => ({ default: m.AccountsPage })));
@@ -62,6 +63,7 @@ export const router = createHashRouter([
       { path: 'compras/boletas/:id', element: <RequirePermission permission="purchases.manage"><SupplierInvoicePage /></RequirePermission> },
       { path: 'compras/nueva', element: <RequirePermission permission="purchases.manage"><PurchaseEditPage /></RequirePermission> },
       { path: 'compras/:id', element: <RequirePermission permission="purchases.manage"><PurchaseEditPage /></RequirePermission> },
+      { path: 'en-vivo', element: <RequirePermission permission="cash.manage"><LivePage /></RequirePermission> },
       {
         path: 'reportes',
         element: <RequirePermission permission="reports.view"><ReportsPage /></RequirePermission>,

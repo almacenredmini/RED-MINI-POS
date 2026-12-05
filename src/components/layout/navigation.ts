@@ -24,6 +24,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/inventario', label: 'Inventario', icon: 'inventory', permission: 'stock.adjust', hotkey: 'F3' },
   { to: '/compras', label: 'Compras', icon: 'purchases', permission: 'purchases.manage' },
   { to: '/mayorista', label: 'Mayorista', icon: 'truck', permission: 'wholesale.manage', secondary: true },
+  { to: '/en-vivo', label: 'En vivo', icon: 'pos', permission: 'cash.manage', secondary: true },
   { to: '/reportes', label: 'Reportes', icon: 'reports', permission: 'reports.view', secondary: true },
   { to: '/horarios', label: 'Horarios', icon: 'calendar', permission: 'schedules.manage', secondary: true },
   { to: '/usuarios', label: 'Usuarios', icon: 'store', permission: 'users.manage', secondary: true },
