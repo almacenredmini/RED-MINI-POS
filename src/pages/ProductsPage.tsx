@@ -6,6 +6,9 @@ import { deleteProducts, findProductByBarcode, isActiveIn, searchProducts, setPr
 import { listCategories } from '@/database/repositories/categories';
 import { effectiveMinStock, getAutoMinMap } from '@/database/repositories/minStock';
 import { getStockMap } from '@/database/repositories/stores';
+import { catalogCsv } from '@/database/repositories/catalogExport';
+import { downloadCsv, toCsv } from '@/services/csv';
+import { localDay } from '@/database/repositories/reports';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentStore } from '@/contexts/DeviceContext';
 import { useDebounce } from '@/hooks/useDebounce';
@@ -36,6 +39,20 @@ export function ProductsPage() {
   const [picked, setPicked] = useState<Map<string, Product> | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  // Todo el catálogo (no sólo lo que se ve): para revisar costos y precios en Excel.
+  const exportExcel = async () => {
+    setExporting(true);
+    try {
+      const { header, rows } = await catalogCsv(store, can('products.view_cost'));
+      downloadCsv(`productos-${store.name}-${localDay(new Date())}.csv`.replace(/\s+/g, '-'), toCsv(header, rows));
+    } catch {
+      toast('No se pudo exportar', 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const results = useLiveQuery(() => searchProducts(q, 200, status, store.id), [q, status, store.id]);
   const total = useLiveQuery(() => db.products.filter((p) => !p.deleted_at).count(), [], 0);
@@ -126,6 +143,9 @@ export function ProductsPage() {
           <>
             <Button onClick={() => (picked ? stopPicking() : setPicked(new Map()))}>{picked ? 'Cancelar selección' : 'Seleccionar varios'}</Button>
             <Button onClick={() => setEditingCategories(true)}>Categorías</Button>
+            <Button onClick={() => void exportExcel()} disabled={exporting}>
+              {exporting ? 'Exportando…' : 'Exportar a Excel'}
+            </Button>
             {can('products.edit_price') && (
               <Button icon="cash" onClick={() => navigate('/productos/promociones')}>
                 Promociones
