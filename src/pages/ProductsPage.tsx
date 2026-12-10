@@ -2,7 +2,7 @@ import { useMemo, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/database/db';
-import { deleteProducts, findProductByBarcode, searchProducts, setProductsActive, type ProductStatusFilter } from '@/database/repositories/products';
+import { deleteProducts, findProductByBarcode, isActiveIn, searchProducts, setProductsActive, type ProductStatusFilter } from '@/database/repositories/products';
 import { listCategories } from '@/database/repositories/categories';
 import { effectiveMinStock, getAutoMinMap } from '@/database/repositories/minStock';
 import { getStockMap } from '@/database/repositories/stores';
@@ -37,9 +37,9 @@ export function ProductsPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const results = useLiveQuery(() => searchProducts(q, 200, status), [q, status]);
+  const results = useLiveQuery(() => searchProducts(q, 200, status, store.id), [q, status, store.id]);
   const total = useLiveQuery(() => db.products.filter((p) => !p.deleted_at).count(), [], 0);
-  const inactive = useLiveQuery(() => db.products.filter((p) => !p.deleted_at && !p.active).count(), [], 0);
+  const inactive = useLiveQuery(() => db.products.filter((p) => !p.deleted_at && !isActiveIn(p, store.id)).count(), [store.id], 0);
   const categories = useLiveQuery(listCategories, [], []);
   const stock = useLiveQuery(() => getStockMap(store.id), [store.id], new Map<string, number>());
   const autoMin = useLiveQuery(() => getAutoMinMap(store.id), [store.id], new Map());
@@ -102,7 +102,7 @@ export function ProductsPage() {
     if (!picked?.size) return;
     setBusy(true);
     try {
-      const n = await setProductsActive([...picked.keys()], active, user?.id ?? null);
+      const n = await setProductsActive([...picked.keys()], active, store.id, user?.id ?? null);
       const word = active ? (n === 1 ? 'activó' : 'activaron') : n === 1 ? 'desactivó' : 'desactivaron';
       toast(n === 1 ? `Se ${word} 1 producto` : `Se ${word} ${n} productos`, 'success');
       stopPicking();
@@ -114,14 +114,14 @@ export function ProductsPage() {
   };
   const pickedList = picked ? [...picked.values()] : [];
   const pickedNames = pickedList.map((p) => p.name);
-  const anyActive = pickedList.some((p) => p.active);
-  const anyInactive = pickedList.some((p) => !p.active);
+  const anyActive = pickedList.some((p) => isActiveIn(p, store.id));
+  const anyInactive = pickedList.some((p) => !isActiveIn(p, store.id));
 
   return (
     <>
       <PageHeader
         title="Productos"
-        subtitle={`${total} ${total === 1 ? 'producto' : 'productos'} en el catálogo${inactive ? ` · ${inactive} ${inactive === 1 ? 'inactivo' : 'inactivos'}` : ''}`}
+        subtitle={`${total} ${total === 1 ? 'producto' : 'productos'} en el catálogo${inactive ? ` · ${inactive} ${inactive === 1 ? 'inactivo' : 'inactivos'} en ${store.name}` : ''}`}
         actions={
           <>
             <Button onClick={() => (picked ? stopPicking() : setPicked(new Map()))}>{picked ? 'Cancelar selección' : 'Seleccionar varios'}</Button>

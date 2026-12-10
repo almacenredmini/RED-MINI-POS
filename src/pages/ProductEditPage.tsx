@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/database/db';
-import { deleteProduct, DuplicateBarcodeError, getProductBarcodes, saveProduct } from '@/database/repositories/products';
+import { deleteProduct, DuplicateBarcodeError, getProductBarcodes, isActiveIn, saveProduct } from '@/database/repositories/products';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentStore } from '@/contexts/DeviceContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -30,7 +30,7 @@ const EMPTY: ProductFormValues = {
   image: null,
 };
 
-async function loadInitial(id: string | undefined, params: URLSearchParams): Promise<ProductFormValues | null> {
+async function loadInitial(id: string | undefined, params: URLSearchParams, storeId: string): Promise<ProductFormValues | null> {
   if (!id) {
     const code = params.get('codigo');
     return { ...EMPTY, name: params.get('nombre') ?? '', barcodes: code ? [code] : [] };
@@ -49,7 +49,7 @@ async function loadInitial(id: string | undefined, params: URLSearchParams): Pro
     min_stock: p.min_stock,
     auto_min_stock: p.auto_min_stock,
     stock_delta: 0,
-    active: p.active,
+    active: isActiveIn(p, storeId),
     track_stock: p.track_stock !== false,
     barcodes: codes.map((b) => b.code),
     image: image?.blob ?? null,
@@ -60,17 +60,17 @@ async function loadInitial(id: string | undefined, params: URLSearchParams): Pro
  * `undefined` = cargando, `null` = no existe.
  * Carga única (no liveQuery): un cambio que llegue por sincronización no debe pisar lo que se está escribiendo.
  */
-function useInitialValues(id: string | undefined, params: URLSearchParams) {
+function useInitialValues(id: string | undefined, params: URLSearchParams, storeId: string) {
   const [values, setValues] = useState<ProductFormValues | null | undefined>(undefined);
   const search = params.toString();
   useEffect(() => {
     let alive = true;
     setValues(undefined);
-    void loadInitial(id, new URLSearchParams(search)).then((v) => alive && setValues(v));
+    void loadInitial(id, new URLSearchParams(search), storeId).then((v) => alive && setValues(v));
     return () => {
       alive = false;
     };
-  }, [id, search]);
+  }, [id, search, storeId]);
   return values;
 }
 
@@ -88,7 +88,7 @@ export function ProductEditPage() {
   const toast = useToast();
   const { user, can } = useAuth();
   const store = useCurrentStore();
-  const initial = useInitialValues(id, params);
+  const initial = useInitialValues(id, params, store.id);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Stock actual a la vista apenas se abre el producto (se actualiza solo si alguien vende mientras tanto).
@@ -116,6 +116,7 @@ export function ProductEditPage() {
       await saveProduct(
         {
           ...rest,
+          active_store: store.id,
           user_id: user?.id ?? null,
           ...(imageChanged && { image }),
           ...(stock_delta !== 0 && can('stock.adjust') && { stock_adjustment: { store_id: store.id, user_id: user?.id ?? null, quantity: stock_delta } }),

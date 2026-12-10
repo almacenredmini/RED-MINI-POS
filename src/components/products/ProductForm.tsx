@@ -221,7 +221,7 @@ export function ProductForm({ initial, productId, submitting, onSubmit, footer }
               )}
               <label className={styles.toggle}>
                 <input type="checkbox" checked={v.active} onChange={(e) => set('active', e.target.checked)} />
-                <span>Activo para la venta</span>
+                <span>Activo para la venta en {store.name}</span>
               </label>
             </div>
           </Card>

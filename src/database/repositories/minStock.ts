@@ -4,6 +4,7 @@ import { nowISO } from '@/services/id';
 import type { Product, StoreMinStock } from '@/types/domain';
 import { listSales } from './sales';
 import { stockInOtherStores, type StockElsewhere } from './otherStock';
+import { isActiveIn } from './products';
 import { getStockMap } from './stores';
 
 
@@ -118,7 +119,7 @@ export interface Shortage {
 export async function listShortages(storeId: string, horizon: Horizon = 0, now: Date = new Date()): Promise<Shortage[]> {
   const { from, to } = horizonDays(horizon, now);
   const [products, stock, sold, others] = await Promise.all([
-    db.products.filter((p) => !p.deleted_at && p.active && p.track_stock !== false).toArray(),
+    db.products.filter((p) => !p.deleted_at && isActiveIn(p, storeId) && p.track_stock !== false).toArray(),
     getStockMap(storeId),
     // Hoy sale de lo ya calculado a la mañana; para los otros días se suma al momento.
     horizon === 0 ? getAutoMinMap(storeId).then((m) => new Map([...m].map(([id, r]) => [id, r.weekly_avg]))) : soldBetween(storeId, from, to),
@@ -139,6 +140,6 @@ export async function listShortages(storeId: string, horizon: Horizon = 0, now: 
 /** Productos con stock negativo en la sucursal: se vendió algo que nunca se cargó. Hay que revisarlos. */
 export async function listNegativeStock(storeId: string): Promise<{ product: Product; have: number }[]> {
   const stock = await getStockMap(storeId);
-  const products = await db.products.filter((p) => p.active && !p.deleted_at && p.track_stock !== false && (stock.get(p.id) ?? 0) < 0).toArray();
+  const products = await db.products.filter((p) => isActiveIn(p, storeId) && !p.deleted_at && p.track_stock !== false && (stock.get(p.id) ?? 0) < 0).toArray();
   return products.map((product) => ({ product, have: stock.get(product.id) ?? 0 })).sort((a, b) => a.have - b.have || a.product.name.localeCompare(b.product.name));
 }

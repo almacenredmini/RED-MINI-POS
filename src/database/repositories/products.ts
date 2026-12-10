@@ -18,7 +18,9 @@ export interface ProductInput {
   price_cents: number;
   min_stock: number;
   auto_min_stock: boolean;
+  /** Con `active_store`, vale sólo para ese local; sin él, para todos. */
   active: boolean;
+  active_store?: UUID;
   barcodes: string[];
   /** Entrada (+) o salida (-) de stock que se guarda junto con el producto. */
   stock_adjustment?: { store_id: UUID; user_id: UUID | null; quantity: number };
@@ -55,17 +57,37 @@ export async function findProductByBarcode(code: string): Promise<Product | unde
  */
 export type ProductStatusFilter = 'all' | 'active' | 'inactive';
 
-const matchesStatus = (p: Product, status: ProductStatusFilter) => status === 'all' || (status === 'active' ? p.active : !p.active);
+/** Se puede vender en ese local. Un producto con `active = false` está inactivo en todos. */
+export const isActiveIn = (p: Pick<Product, 'active' | 'inactive_stores'>, storeId: UUID | null) => p.active && (!storeId || !(p.inactive_stores ?? []).includes(storeId));
 
-export async function searchProducts(query: string, limit = 50, status: ProductStatusFilter = 'all'): Promise<Product[]> {
+const matchesStatus = (p: Product, status: ProductStatusFilter, storeId: UUID | null) => status === 'all' || (status === 'active') === isActiveIn(p, storeId);
+
+/** Prende o apaga el producto sólo en un local, sin tocar los demás. */
+export function withActiveIn(p: Pick<Product, 'active' | 'inactive_stores'>, storeId: UUID, active: boolean, storeIds: UUID[]): Pick<Product, 'active' | 'inactive_stores'> {
+  if (!p.active && !active) return { active: false, inactive_stores: p.inactive_stores ?? [] };
+  // Inactivo del todo (de antes): queda apagado en los demás locales.
+  const off = new Set(p.active ? (p.inactive_stores ?? []) : storeIds);
+  if (active) off.delete(storeId);
+  else off.add(storeId);
+  return { active: true, inactive_stores: [...off].sort() };
+}
+
+async function storeNames(): Promise<Map<UUID, string>> {
+  const stores = await db.stores.toArray();
+  return new Map(stores.filter((s) => !s.deleted_at).map((s) => [s.id, s.name]));
+}
+
+const activeLabel = (p: Product, storeId: UUID, stores: Map<UUID, string>) => `${isActiveIn(p, storeId) ? 'Activo' : 'Inactivo'} en ${stores.get(storeId) ?? 'el local'}`;
+
+export async function searchProducts(query: string, limit = 50, status: ProductStatusFilter = 'all', storeId: UUID | null = null): Promise<Product[]> {
   const q = query.trim();
   if (q === '') {
-    const all = await db.products.orderBy('name').filter((p) => !p.deleted_at && matchesStatus(p, status)).limit(limit).toArray();
+    const all = await db.products.orderBy('name').filter((p) => !p.deleted_at && matchesStatus(p, status, storeId)).limit(limit).toArray();
     return all;
   }
 
   const found = await findProductByBarcode(q);
-  const byCode = found && matchesStatus(found, status) ? found : undefined;
+  const byCode = found && matchesStatus(found, status, storeId) ? found : undefined;
   const tokens = tokenize(q);
   const [first, ...rest] = tokens;
   if (!first) return byCode ? [byCode] : [];
@@ -74,7 +96,7 @@ export async function searchProducts(query: string, limit = 50, status: ProductS
     .where('search_words')
     .startsWith(first)
     .distinct()
-    .filter((p) => !p.deleted_at && matchesStatus(p, status) && rest.every((t) => p.search_words.some((w) => w.startsWith(t))))
+    .filter((p) => !p.deleted_at && matchesStatus(p, status, storeId) && rest.every((t) => p.search_words.some((w) => w.startsWith(t))))
     .limit(limit)
     .toArray();
 
@@ -91,6 +113,7 @@ export async function getProductBarcodes(productId: string): Promise<Barcode[]> 
 export async function saveProduct(input: ProductInput, existingId?: string): Promise<Product> {
   const deviceId = await getDeviceId();
   const codes = [...new Set(input.barcodes.map((c) => c.trim()).filter(Boolean))];
+  const stores = await storeNames();
 
   return db.transaction('rw', TABLES, async () => {
     const id = existingId ?? uuidv7();
@@ -115,7 +138,9 @@ export async function saveProduct(input: ProductInput, existingId?: string): Pro
       price_cents: input.price_cents,
       min_stock: input.min_stock,
       auto_min_stock: input.auto_min_stock,
-      active: input.active,
+      ...(input.active_store
+        ? withActiveIn(previous ?? { active: true }, input.active_store, input.active, [...stores.keys()])
+        : { active: input.active, inactive_stores: previous?.inactive_stores ?? [] }),
       track_stock: input.track_stock ?? tracksStock(previous),
       has_image: hasImage,
       search_words: buildSearchWords(input.name, input.brand, input.sku),
@@ -135,6 +160,7 @@ export async function saveProduct(input: ProductInput, existingId?: string): Pro
     const extra = {
       ...(previous && oldCodes.join(',') !== newCodes.join(',') && { barcodes: [oldCodes.join(', '), newCodes.join(', ')] as [unknown, unknown] }),
       ...(previous && tracksStock(previous) !== tracksStock(product) && { track_stock: [label(tracksStock(previous)), label(tracksStock(product))] as [unknown, unknown] }),
+      ...(previous && input.active_store && isActiveIn(previous, input.active_store) !== isActiveIn(product, input.active_store) && { active: [activeLabel(previous, input.active_store, stores), activeLabel(product, input.active_store, stores)] as [unknown, unknown] }),
     };
     await logProductChange(previous, product, { source: 'manual', userId: input.user_id ?? null, deviceId }, Object.keys(extra).length ? extra : undefined);
 
@@ -206,18 +232,22 @@ export async function deleteProduct(id: string, userId: UUID | null = null): Pro
   });
 }
 
-/** Activa o desactiva varios de una vez. Un producto inactivo no se puede vender, pero sigue en el catálogo. Devuelve cuántos cambió. */
-export async function setProductsActive(ids: string[], active: boolean, userId: UUID | null = null): Promise<number> {
+/**
+ * Activa o desactiva varios de una vez, sólo en ese local (los locales comparten los códigos, no el stock).
+ * Un producto inactivo no se puede vender ahí, pero sigue en el catálogo. Devuelve cuántos cambió.
+ */
+export async function setProductsActive(ids: string[], active: boolean, storeId: UUID, userId: UUID | null = null): Promise<number> {
   const deviceId = await getDeviceId();
+  const stores = await storeNames();
   return db.transaction('rw', TABLES, async () => {
     let count = 0;
     for (const id of new Set(ids)) {
       const p = await db.products.get(id);
-      if (!p || p.deleted_at || p.active === active) continue;
-      const next = { ...touchMeta(p, deviceId), active };
+      if (!p || p.deleted_at || isActiveIn(p, storeId) === active) continue;
+      const next = { ...touchMeta(p, deviceId), ...withActiveIn(p, storeId, active, [...stores.keys()]) };
       await db.products.put(next);
       await enqueue('products', id, 'upsert', toSyncProduct(next));
-      await logProductChange(p, next, { source: 'manual', userId, deviceId });
+      await logProductChange(p, next, { source: 'manual', userId, deviceId }, { active: [activeLabel(p, storeId, stores), activeLabel(next, storeId, stores)] });
       count++;
     }
     return count;

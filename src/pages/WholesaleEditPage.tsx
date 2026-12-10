@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentStore } from '@/contexts/DeviceContext';
 import { useToast } from '@/contexts/ToastContext';
 import { db } from '@/database/db';
-import { customerDebts, listCustomers, saveWholesaleSale, voidWholesaleSale, WHOLESALE_METHODS, WholesaleError } from '@/database/repositories/wholesale';
+import { customerDebts, lastWholesalePrice, listCustomers, saveWholesaleSale, voidWholesaleSale, WHOLESALE_METHODS, WholesaleError } from '@/database/repositories/wholesale';
 import { ProductPicker } from '@/components/inventory/ProductPicker';
 import { CustomerModal } from '@/components/wholesale/CustomerModal';
 import { Badge } from '@/components/ui/Badge';
@@ -28,6 +28,8 @@ interface Line {
   quantity: string;
   cost: string;
   price: string;
+  /** De dónde salió el precio sugerido, y el del catálogo por si se quiere volver a ese. */
+  hint?: { text: string; cost: string; price: string } | undefined;
 }
 
 let nextKey = 1;
@@ -155,7 +157,17 @@ export function WholesaleEditPage() {
             <ProductPicker
               onPick={(p) => {
                 if (lines.some((l) => l.product_id === p.id)) return toast(`${p.name} ya está en el ticket`, 'info');
-                setLines((ls) => [...ls, { key: nextKey++, product_id: p.id, name: p.name, quantity: '', cost: p.cost_cents ? centsToInput(p.cost_cents) : '', price: p.price_cents ? centsToInput(p.price_cents) : '' }]);
+                const key = nextKey++;
+                const catalog = { cost: p.cost_cents ? centsToInput(p.cost_cents) : '', price: p.price_cents ? centsToInput(p.price_cents) : '' };
+                setLines((ls) => [...ls, { key, product_id: p.id, name: p.name, quantity: '', ...catalog }]);
+                // Sugiere lo que se cobró la última vez en el mayorista (se puede cambiar).
+                void lastWholesalePrice(p.id, customerId || null, sale?.id).then((last) => {
+                  if (!last) return;
+                  const day = new Date(last.occurred_at).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
+                  const who = last.sameCustomer ? 'a este cliente' : last.customer_name ? `a ${last.customer_name}` : '';
+                  const text = `Precio sugerido: el de la última venta mayorista ${who} (ticket ${last.number}, ${day}).`.replace('  ', ' ');
+                  setLines((ls) => ls.map((l) => (l.key === key && l.cost === catalog.cost && l.price === catalog.price ? { ...l, cost: centsToInput(last.cost_cents), price: centsToInput(last.price_cents), hint: { text, ...catalog } } : l)));
+                });
               }}
             />
           )}
@@ -180,6 +192,16 @@ export function WholesaleEditPage() {
                       <span className={`num ${styles.lineTotal}`}>{formatMoney(lineTotal(l))}</span>
                     </div>
                     {below && <p className={styles.below}>Lo estás vendiendo por debajo del costo.</p>}
+                    {l.hint && !readOnly && (
+                      <p className={styles.hint}>
+                        {l.hint.text}
+                        {(l.hint.cost !== l.cost || l.hint.price !== l.price) && (
+                          <Button size="sm" variant="ghost" onClick={() => update(l.key, { cost: l.hint!.cost, price: l.hint!.price, hint: undefined })}>
+                            Usar el del local
+                          </Button>
+                        )}
+                      </p>
+                    )}
                   </li>
                 );
               })}

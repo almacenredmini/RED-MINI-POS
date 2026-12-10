@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '@/contexts/AuthContext';
-import { searchProducts } from '@/database/repositories/products';
+import { isActiveIn, searchProducts } from '@/database/repositories/products';
 import { getStockMap } from '@/database/repositories/stores';
 import { useDebounce } from '@/hooks/useDebounce';
 import { Input } from '@/components/ui/Field';
@@ -25,7 +25,7 @@ export function ProductSearchModal({ storeId, initialQuery = '', onPick, onClose
   const q = useDebounce(query, 80);
   const list = useRef<HTMLUListElement>(null);
 
-  const results = useLiveQuery(async () => (await searchProducts(q, 40)).filter((p) => p.active), [q], []);
+  const results = useLiveQuery(async () => (await searchProducts(q, 40)).filter((p) => isActiveIn(p, storeId)), [q, storeId], []);
   const stock = useLiveQuery(() => getStockMap(storeId), [storeId], new Map<string, number>());
 
   useEffect(() => setCursor(0), [q]);

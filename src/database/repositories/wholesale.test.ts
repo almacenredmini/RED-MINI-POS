@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db';
 import { renderWholesaleHtml } from '@/services/ticket';
-import { customerDebts, listCustomers, listWholesaleSales, saveCustomer, saveWholesaleSale, setWholesalePaid, voidWholesaleSale, WholesaleError, wholesaleReport } from './wholesale';
+import { customerDebts, lastWholesalePrice, listCustomers, listWholesaleSales, saveCustomer, saveWholesaleSale, setWholesalePaid, voidWholesaleSale, WholesaleError, wholesaleReport } from './wholesale';
 
 beforeEach(async () => {
   await db.delete();
@@ -17,6 +17,25 @@ const items = [
 ];
 
 describe('mayorista', () => {
+  it('sugiere el último precio: primero el de ese cliente, si no el de cualquiera, sin anulados', async () => {
+    const pepe = await saveCustomer({ name: 'Kiosco Pepe' });
+    const juan = await saveCustomer({ name: 'Almacén Juan' });
+    const at = (id: string, day: string) => db.wholesale_sales.update(id, { occurred_at: `2026-11-${day}T12:00:00.000Z` });
+    const toPepe = await saveWholesaleSale({ store: ORO, customer: pepe, items, method: 'cash', paid: true, userId: null });
+    await at(toPepe.id, '01');
+    const toJuan = await saveWholesaleSale({ store: ORO, customer: juan, items: [{ ...items[0]!, cost_cents: 700000, price_cents: 900000 }], method: 'cash', paid: true, userId: null });
+    await at(toJuan.id, '05');
+    const voided = await saveWholesaleSale({ store: ORO, customer: null, items: [{ ...items[0]!, price_cents: 1 }], method: 'cash', paid: true, userId: null });
+    await at(voided.id, '09');
+    await voidWholesaleSale(voided.id, null);
+
+    expect(await lastWholesalePrice('p1', pepe.id)).toMatchObject({ cost_cents: 650000, price_cents: 800000, sameCustomer: true });
+    expect(await lastWholesalePrice('p1', null)).toMatchObject({ price_cents: 900000, customer_name: 'Almacén Juan', sameCustomer: false });
+    expect(await lastWholesalePrice('p2', juan.id)).toMatchObject({ price_cents: 150000, sameCustomer: false });
+    expect(await lastWholesalePrice('p1', null, toJuan.id)).toMatchObject({ price_cents: 800000 });
+    expect(await lastWholesalePrice('p9', null)).toBeNull();
+  });
+
   it('guarda clientes y no deja repetir el nombre', async () => {
     await saveCustomer({ name: ' Kiosco Pepe ', phone: '341 555', tax_id: '' });
     await expect(saveCustomer({ name: 'kiosco pepe' })).rejects.toThrow('Ya hay un cliente');

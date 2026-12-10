@@ -1,4 +1,6 @@
 import { Link } from 'react-router-dom';
+import { useCurrentStore } from '@/contexts/DeviceContext';
+import { isActiveIn } from '@/database/repositories/products';
 import { Badge } from '@/components/ui/Badge';
 import { formatMoney, marginPct } from '@/services/money';
 import type { Product } from '@/types/domain';
@@ -16,6 +18,7 @@ interface Props {
 }
 
 export function ProductRow({ product: p, categoryName, stock, showMargin, minStock, selected, onToggle }: Props) {
+  const store = useCurrentStore();
   const margin = marginPct(p.cost_cents, p.price_cents);
   const low = stock <= minStock;
 
@@ -37,7 +40,7 @@ export function ProductRow({ product: p, categoryName, stock, showMargin, minSto
       </div>
       <div className={`${styles.price} num`}>
         {formatMoney(p.price_cents)}
-        {!p.active && <Badge>Inactivo</Badge>}
+        {!isActiveIn(p, store.id) && <Badge>Inactivo</Badge>}
       </div>
     </>
   );

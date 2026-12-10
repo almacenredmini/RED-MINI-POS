@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db';
-import { deleteProduct, deleteProducts, DuplicateBarcodeError, findProductByBarcode, saveProduct, searchProducts, setProductsActive, type ProductInput } from './products';
+import { deleteProduct, deleteProducts, DuplicateBarcodeError, findProductByBarcode, isActiveIn, saveProduct, searchProducts, setProductsActive, withActiveIn, type ProductInput } from './products';
 
 const base: ProductInput = {
   name: 'Fernet Branca 750 ml',
@@ -91,17 +91,34 @@ describe('productos', () => {
     expect((await db.products.toArray()).filter((p) => !p.deleted_at)).toHaveLength(0);
   });
 
-  it('desactiva y reactiva varios, y la búsqueda filtra por estado', async () => {
+  it('desactiva y reactiva varios en un local sin tocar el otro, y la búsqueda filtra por estado', async () => {
     const a = await saveProduct(base);
     const b = await saveProduct({ ...base, name: 'Fernet chico', barcodes: ['7790290009999'] });
-    expect(await setProductsActive([a.id, b.id], false)).toBe(2);
-    expect(await setProductsActive([a.id], false)).toBe(0);
-    expect((await searchProducts('', 50, 'inactive')).map((p) => p.id).sort()).toEqual([a.id, b.id].sort());
-    expect(await searchProducts('fernet', 50, 'active')).toHaveLength(0);
-    expect(await searchProducts('7790290001234', 50, 'active')).toHaveLength(0);
-    expect(await setProductsActive([a.id], true)).toBe(1);
-    expect((await searchProducts('fernet', 50, 'active')).map((p) => p.id)).toEqual([a.id]);
+    expect(await setProductsActive([a.id, b.id], false, 'oro')).toBe(2);
+    expect(await setProductsActive([a.id], false, 'oro')).toBe(0);
+    expect((await searchProducts('', 50, 'inactive', 'oro')).map((p) => p.id).sort()).toEqual([a.id, b.id].sort());
+    expect(await searchProducts('fernet', 50, 'active', 'oro')).toHaveLength(0);
+    expect(await searchProducts('7790290001234', 50, 'active', 'oro')).toHaveLength(0);
+    // En el otro local siguen activos.
+    expect(await searchProducts('fernet', 50, 'active', 'uri')).toHaveLength(2);
+    expect(await setProductsActive([a.id], true, 'oro')).toBe(1);
+    expect((await searchProducts('fernet', 50, 'active', 'oro')).map((p) => p.id)).toEqual([a.id]);
     const changes = await db.product_changes.toArray();
     expect(changes.filter((c) => c.product_id === a.id && c.action === 'updated')).toHaveLength(2);
+  });
+
+  it('desde la ficha, activo vale sólo para ese local', async () => {
+    const p = await saveProduct({ ...base, active: false, active_store: 'oro' });
+    expect(isActiveIn(p, 'oro')).toBe(false);
+    expect(isActiveIn(p, 'uri')).toBe(true);
+    const again = await saveProduct({ ...base, active: true, active_store: 'oro' }, p.id);
+    expect(isActiveIn(again, 'oro')).toBe(true);
+  });
+
+  it('un producto inactivo de antes (en todos) se prende sólo en ese local', () => {
+    const next = withActiveIn({ active: false }, 'oro', true, ['oro', 'uri']);
+    expect(isActiveIn(next, 'oro')).toBe(true);
+    expect(isActiveIn(next, 'uri')).toBe(false);
+    expect(withActiveIn({ active: false }, 'oro', false, ['oro', 'uri'])).toEqual({ active: false, inactive_stores: [] });
   });
 });

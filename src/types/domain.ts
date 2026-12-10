@@ -74,7 +74,10 @@ export interface Product extends SyncMeta {
   /** Ruta en el storage remoto; la imagen local vive en `product_images`. */
   image_path: string | null;
   has_image: boolean;
+  /** false = inactivo en todos los locales (o borrado). */
   active: boolean;
+  /** Locales donde está desactivado: ahí no se puede vender. Cada local decide los suyos. Sin el campo = en ninguno. */
+  inactive_stores?: UUID[];
   /**
    * false = stock ilimitado: no se descuenta al vender, no avisa faltantes y no suma al valor del inventario.
    * Los productos cargados antes de existir este campo no lo tienen: cuentan como `true`.

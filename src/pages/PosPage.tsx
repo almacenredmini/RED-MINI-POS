@@ -6,7 +6,7 @@ import { db } from '@/database/db';
 import { AccountError } from '@/database/repositories/accounts';
 import { getOpenSession } from '@/database/repositories/cash';
 import { WithdrawModal } from '@/components/cash/CashModals';
-import { findProductByBarcode } from '@/database/repositories/products';
+import { findProductByBarcode, isActiveIn } from '@/database/repositories/products';
 import { createSale } from '@/database/repositories/sales';
 import { useCart } from '@/hooks/useCart';
 import { useHotkeys } from '@/hooks/useHotkeys';
@@ -113,8 +113,8 @@ export function PosPage() {
 
   const addByCode = async (code: string, beep: boolean) => {
     const p = await findProductByBarcode(code);
-    if (!p || !p.active) {
-      const message = p ? `"${p.name}" está inactivo` : `Código ${code} no registrado`;
+    if (!p || !isActiveIn(p, store.id)) {
+      const message = p ? `"${p.name}" está inactivo en ${store.name}` : `Código ${code} no registrado`;
       scanFeedback(false);
       toast(message, 'error');
       setLastScan(message);

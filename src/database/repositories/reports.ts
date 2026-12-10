@@ -1,5 +1,6 @@
 import { db } from '../db';
 import type { Payment, Sale, SaleReturn } from '@/types/domain';
+import { isActiveIn } from './products';
 
 /**
  * Reportes calculados en el dispositivo con lo que tiene en su base local:
@@ -382,7 +383,7 @@ export async function slowMovers(storeId: string | null, days: number, maxSold =
   const category = new Map(categories.map((c) => [c.id, c]));
   const out: SlowMover[] = [];
   for (const p of products) {
-    if (p.deleted_at || !p.active || p.track_stock === false) continue;
+    if (p.deleted_at || !isActiveIn(p, storeId) || p.track_stock === false) continue;
     const stockQty = qty.get(p.id) ?? 0;
     const soldQty = Math.max(0, sold.get(p.id) ?? 0);
     if (stockQty <= 0 || soldQty > maxSold) continue;

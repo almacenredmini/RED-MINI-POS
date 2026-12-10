@@ -71,6 +71,36 @@ export async function listWholesaleSales(): Promise<WholesaleSale[]> {
   return rows.filter((s) => !s.deleted_at).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
 }
 
+export interface WholesalePriceHint {
+  cost_cents: Cents;
+  price_cents: Cents;
+  occurred_at: string;
+  number: string;
+  customer_name: string | null;
+  /** true = es lo que se le cobró a este mismo cliente. */
+  sameCustomer: boolean;
+}
+
+/**
+ * Precio sugerido: lo último que se cobró ese producto en el mayorista (tickets no anulados).
+ * Primero a ese mismo cliente; si nunca lo compró, la última venta a cualquiera.
+ */
+export async function lastWholesalePrice(productId: UUID, customerId: UUID | null, excludeSaleId?: UUID): Promise<WholesalePriceHint | null> {
+  const sales = await db.wholesale_sales.orderBy('occurred_at').reverse().filter((s) => !s.deleted_at && !s.voided_at && s.id !== excludeSaleId).toArray();
+  const hit = (s: WholesaleSale) => s.items.find((i) => i.product_id === productId);
+  const sale = (customerId ? sales.find((s) => s.customer_id === customerId && hit(s)) : undefined) ?? sales.find(hit);
+  const item = sale && hit(sale);
+  if (!sale || !item) return null;
+  return {
+    cost_cents: item.cost_cents,
+    price_cents: item.price_cents,
+    occurred_at: sale.occurred_at,
+    number: sale.number,
+    customer_name: sale.customer_name,
+    sameCustomer: !!customerId && sale.customer_id === customerId,
+  };
+}
+
 export const lineTotal = (i: Pick<WholesaleItem, 'quantity' | 'price_cents'>) => Math.round(i.quantity * i.price_cents);
 export const lineCost = (i: Pick<WholesaleItem, 'quantity' | 'cost_cents'>) => Math.round(i.quantity * i.cost_cents);
 
