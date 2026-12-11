@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { listCategories } from '@/database/repositories/categories';
-import { horizonDays, listShortages, type Horizon } from '@/database/repositories/minStock';
+import { horizonDays, listShortages, type Horizon, type Shortage } from '@/database/repositories/minStock';
 import type { StockElsewhere } from '@/database/repositories/otherStock';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -73,6 +73,16 @@ export function ShortagesModal({ storeId, storeName, onClose }: { storeId: strin
   const manual = list.some((i) => !i.fromSales);
   const fromOther = list.filter((i) => i.elsewhere.length > 0).length;
   const units = list.reduce((t, i) => t + i.missing, 0);
+  // Agrupada por categoría (en orden alfabético, "Sin categoría" al final) para pedir proveedor por proveedor.
+  const catName = new Map(categories.map((c) => [c.id, c.name]));
+  const groups = new Map<string, Shortage[]>();
+  for (const s of list) {
+    const name = (s.product.category_id && catName.get(s.product.category_id)) || '';
+    groups.set(name, [...(groups.get(name) ?? []), s]);
+  }
+  const grouped = [...groups]
+    .sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, 'es')))
+    .map(([name, rows]) => ({ name: name || 'Sin categoría', rows: rows.sort((x, y) => x.product.name.localeCompare(y.product.name, 'es')) }));
 
   return (
     <Modal open title={`Lo que falta en ${storeName}`} onClose={onClose} footer={<Button variant="primary" onClick={onClose} data-autofocus>Listo</Button>}>
@@ -134,7 +144,14 @@ export function ShortagesModal({ storeId, storeName, onClose }: { storeId: strin
               </tr>
             </thead>
             <tbody>
-              {list.map((s) => (
+              {grouped.map((g) => (
+                <Fragment key={g.name}>
+                  <tr>
+                    <td colSpan={4} className={styles.group}>
+                      {g.name} <span className={styles.groupCount}>({g.rows.length})</span>
+                    </td>
+                  </tr>
+                  {g.rows.map((s) => (
                 <tr key={s.product.id}>
                   <td className={styles.name}>
                     {s.product.name}
@@ -145,6 +162,8 @@ export function ShortagesModal({ storeId, storeName, onClose }: { storeId: strin
                   <td className={`num ${s.have <= 0 ? styles.out : ''}`}>{s.have}</td>
                   <td className={`num ${styles.missing}`}>{s.missing}</td>
                 </tr>
+                  ))}
+                </Fragment>
               ))}
             </tbody>
           </table>

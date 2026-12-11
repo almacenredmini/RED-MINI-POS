@@ -44,6 +44,19 @@
   white-space: nowrap;
 }
 
+/* Título de cada categoría dentro de la tabla. */
+.table td.group {
+  padding: 14px 6px 6px;
+  font-weight: 700;
+  color: var(--text);
+  border-bottom: 2px solid var(--border);
+}
+
+.groupCount {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
 .name {
   overflow-wrap: break-word;
 }

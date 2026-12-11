@@ -22,11 +22,10 @@
   min-width: 0;
 }
 
+/* El nombre entero, en dos renglones si hace falta: en el celular hay productos que sólo se distinguen por el final. */
 .name {
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .meta {
