@@ -10,6 +10,7 @@ import { BarChart, type Bar } from '@/components/reports/BarChart';
 import { SlowMoversCard } from '@/components/reports/SlowMovers';
 import { methodLabel, wholesaleReport, type WholesaleReport } from '@/database/repositories/wholesale';
 import { formatDuration, listScreenExits } from '@/database/repositories/screenExits';
+import { KIND_LABELS, listCartRemovals, removalsByUser } from '@/database/repositories/cartRemovals';
 import { Card, FoldCard, StatCard } from '@/components/ui/Card';
 import { Input, Select } from '@/components/ui/Field';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -99,6 +100,7 @@ export function ReportsPage() {
   };
 
   const report = useLiveQuery(() => salesReport(scope, start.toISOString(), end.toISOString()), [scope, start.getTime(), end.getTime()]);
+  const removals = useLiveQuery(() => listCartRemovals(scope, start.toISOString(), end.toISOString()), [scope, start.getTime(), end.getTime()], []);
   const exits = useLiveQuery(() => listScreenExits(scope, start.toISOString(), end.toISOString()), [scope, start.getTime(), end.getTime()], []);
   const stock = useLiveQuery(() => (showCost ? stockValue(scope) : Promise.resolve([])), [scope, showCost], []);
   // Mayorista no depende del local elegido: son ventas del dueño.
@@ -152,6 +154,72 @@ export function ReportsPage() {
       {wholesale && (wholesale.tickets > 0 || can('wholesale.manage')) && <WholesaleCard report={wholesale} showCost={showCost} />}
 
       <SlowMoversCard storeId={scope} className={styles.block} />
+
+      <FoldCard
+        foldId="reports:removals"
+        title="Borrado en la caja"
+        summary={removals.length === 0 ? 'Nada' : `${formatMoney(removals.reduce((t, r) => t + r.total_cents, 0))} en ${removals.length} ${removals.length === 1 ? 'vez' : 'veces'}`}
+        className={styles.block}
+      >
+        {removals.length === 0 ? (
+          <p className="muted">Nadie vació ventas ni quitó productos antes de cobrar en este período.</p>
+        ) : (
+          <>
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>Cajero</th>
+                    <th className="num">Ventas vaciadas</th>
+                    <th className={`num ${styles.opt}`}>Productos quitados</th>
+                    <th className="num">Monto</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {removalsByUser(removals).map((u) => (
+                    <tr key={u.user}>
+                      <td>{u.user}</td>
+                      <td className="num">{u.clears}</td>
+                      <td className={`num ${styles.opt}`}>{u.others}</td>
+                      <td className="num">{formatMoney(u.total_cents)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>Cuándo</th>
+                    <th>Quién</th>
+                    {!storeId && <th>Sucursal</th>}
+                    <th>Qué</th>
+                    <th>Productos</th>
+                    <th className="num">Monto</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {removals.slice(0, 200).map((r) => (
+                    <tr key={r.id}>
+                      <td>{new Date(r.occurred_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td>
+                      <td>{r.user_name}</td>
+                      {!storeId && <td>{stores.find((s) => s.id === r.store_id)?.name ?? '—'}</td>}
+                      <td>
+                        {KIND_LABELS[r.kind]}
+                        {r.reason && <span className="muted"> · {r.reason}</span>}
+                      </td>
+                      <td>{r.items.map((i) => `${qty(i.quantity)} × ${i.name}`).join(', ')}</td>
+                      <td className="num">{formatMoney(r.total_cents)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        <p className="muted">Lo que se sacó de una venta antes de cobrarla. Con la hora exacta podés revisar la cámara: si había un cliente pagando, la venta se cobró y no se registró.</p>
+      </FoldCard>
 
       <FoldCard foldId="reports:exits" title="Salidas de la pantalla de venta" summary={exits.length === 0 ? 'Ninguna' : `${exits.length} ${exits.length === 1 ? 'salida' : 'salidas'}`} className={styles.block}>
         {exits.length === 0 ? (

@@ -145,6 +145,33 @@ export interface SupplierInvoice extends SyncMeta {
   user_id: UUID | null;
 }
 
+export type CartRemovalKind = 'clear' | 'remove' | 'decrease';
+
+export interface CartRemovalItem {
+  product_id: UUID | null;
+  name: string;
+  quantity: number;
+  unit_price_cents: Cents;
+}
+
+/**
+ * Algo que se borró en la caja antes de cobrar: vaciar la venta, quitar un producto o bajar una cantidad.
+ * Queda quién, cuándo, qué y por cuánto, para cruzarlo con la cámara. Inmutable.
+ */
+export interface CartRemoval {
+  id: UUID;
+  store_id: UUID;
+  user_id: UUID | null;
+  user_name: string;
+  device_id: UUID;
+  occurred_at: ISODate;
+  kind: CartRemovalKind;
+  /** Sólo al vaciar: el motivo que eligió el cajero. */
+  reason: string | null;
+  items: CartRemovalItem[];
+  total_cents: Cents;
+}
+
 /** Un cajero salió de la pantalla completa (minimizó, cambió de programa o salió con Esc/F11). Inmutable. */
 export interface ScreenExit {
   id: UUID;
@@ -400,7 +427,7 @@ export interface SyncQueueEntry {
   created_at: ISODate;
 }
 
-export type SyncTable = 'stores' | 'categories' | 'products' | 'barcodes' | 'users' | 'sales' | 'sale_items' | 'payments' | 'stock_movements' | 'suppliers' | 'purchases' | 'purchase_items' | 'product_cost_history' | 'employee_accounts' | 'account_movements' | 'cash_sessions' | 'cash_movements' | 'product_changes' | 'staff_schedules' | 'supplier_invoices' | 'screen_exits' | 'sale_returns' | 'task_templates' | 'day_tasks' | 'task_assignments' | 'cash_promos' | 'product_promos' | 'shift_reports' | 'unload_items' | 'wholesale_customers' | 'wholesale_sales';
+export type SyncTable = 'stores' | 'categories' | 'products' | 'barcodes' | 'users' | 'sales' | 'sale_items' | 'payments' | 'stock_movements' | 'suppliers' | 'purchases' | 'purchase_items' | 'product_cost_history' | 'employee_accounts' | 'account_movements' | 'cash_sessions' | 'cash_movements' | 'product_changes' | 'staff_schedules' | 'supplier_invoices' | 'screen_exits' | 'sale_returns' | 'task_templates' | 'day_tasks' | 'task_assignments' | 'cash_promos' | 'product_promos' | 'shift_reports' | 'unload_items' | 'wholesale_customers' | 'wholesale_sales' | 'cart_removals';
 
 /**
  * Resumen de un turno cerrado, listo para mandar por mail. Sólo se sube (no se baja a los dispositivos):

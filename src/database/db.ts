@@ -9,7 +9,7 @@ import type {
   MetaEntry,
   Product,
   ProductChange,
-  StaffSchedule, SupplierInvoice, ScreenExit, SaleReturn, TaskTemplate, DayTask, TaskAssignment, CashPromo, ProductPromo, UnloadItem, WholesaleCustomer, WholesaleSale,
+  StaffSchedule, SupplierInvoice, ScreenExit, SaleReturn, TaskTemplate, DayTask, TaskAssignment, CashPromo, ProductPromo, UnloadItem, WholesaleCustomer, WholesaleSale, CartRemoval,
   ProductCost,
   Payment,
   ProductImage,
@@ -67,6 +67,7 @@ export class RedMiniDB extends Dexie {
   unload_items!: EntityTable<UnloadItem, 'id'>;
   wholesale_customers!: EntityTable<WholesaleCustomer, 'id'>;
   wholesale_sales!: EntityTable<WholesaleSale, 'id'>;
+  cart_removals!: EntityTable<CartRemoval, 'id'>;
   employee_accounts!: EntityTable<EmployeeAccount, 'id'>;
   account_movements!: EntityTable<AccountMovement, 'id'>;
   cash_sessions!: EntityTable<CashSession, 'id'>;
@@ -152,6 +153,9 @@ export class RedMiniDB extends Dexie {
     this.version(17).stores({
       wholesale_customers: 'id, name',
       wholesale_sales: 'id, store_id, customer_id, occurred_at',
+    });
+    this.version(18).stores({
+      cart_removals: 'id, occurred_at, store_id',
     });
   }
 }

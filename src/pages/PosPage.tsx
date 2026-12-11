@@ -26,7 +26,9 @@ import { withProductPromos } from '@/services/productPromo';
 import { ALL_METHODS, computeDiscount } from '@/services/cashPromo';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ProductSearchModal } from '@/components/pos/ProductSearchModal';
-import { addCommonLine, addLine, cartTotals, changeQuantity, EMPTY_CART, removeLine } from '@/services/cart';
+import { addCommonLine, addLine, cartTotals, changeQuantity, EMPTY_CART, removeLine, type Cart } from '@/services/cart';
+import { logCartRemoval, removedBetween } from '@/database/repositories/cartRemovals';
+import { ClearCartModal } from '@/components/pos/ClearCartModal';
 import { CommonProductModal } from '@/components/pos/CommonProductModal';
 import { HeldCartsModal } from '@/components/pos/HeldCartsModal';
 import { holdCart, listHeldCarts, takeHeldCart } from '@/database/repositories/heldCarts';
@@ -38,7 +40,7 @@ import { printHtml, renderTicketHtml } from '@/services/ticket';
 import type { DiscountMethod, Product } from '@/types/domain';
 import styles from '@/components/pos/Pos.module.css';
 
-type Dialog = 'search' | 'pay' | 'discount' | 'camera' | 'common' | 'tickets' | 'held' | null;
+type Dialog = 'search' | 'pay' | 'discount' | 'camera' | 'common' | 'tickets' | 'held' | 'clear' | null;
 
 /** Debajo del total: cuánto queda con el descuento de cada forma de pago. */
 const SUMMARY_TEXT: Record<DiscountMethod, string> = { cash: 'En efectivo', card: 'Con tarjeta', transfer: 'Con transferencia' };
@@ -170,6 +172,21 @@ export function PosPage() {
     setSelectedId(null);
   };
 
+  // Todo lo que se saca del carrito antes de cobrar queda registrado (Reportes → Borrado en la caja).
+  const who = { store_id: store.id, user_id: user?.id ?? null, user_name: user?.name ?? 'Sin usuario' };
+  const takeOut = (change: (c: Cart) => Cart) => {
+    const next = change(cart);
+    const removed = removedBetween(cart, next);
+    setCart(next);
+    if (removed) void logCartRemoval({ ...who, ...removed });
+  };
+  const confirmClear = (reason: string) => {
+    const removed = removedBetween(cart, EMPTY_CART);
+    clearCart();
+    setDialog(null);
+    if (removed) void logCartRemoval({ ...who, kind: 'clear', reason, items: removed.items });
+  };
+
   // Tickets pendientes: quedan en esta PC y cualquier cajero los retoma.
   const held = useLiveQuery(listHeldCarts, [], []);
   const holdCurrent = async () => {
@@ -243,7 +260,7 @@ export function PosPage() {
     if (inOtherField || code !== '' || dialog !== null || !selected) return false;
     const i = cart.lines.indexOf(selected);
     const neighbor = cart.lines[i + 1] ?? cart.lines[i - 1] ?? null;
-    setCart((c) => removeLine(c, selected.product_id));
+    takeOut((c) => removeLine(c, selected.product_id));
     setSelectedId(neighbor?.product_id ?? null);
   };
 
@@ -260,7 +277,7 @@ export function PosPage() {
           F6: whenIdle(() => void holdCurrent()),
           'ctrl+p': whenIdle(() => setDialog('common')),
           '+': manualKey(() => selected && setCart((c) => changeQuantity(c, selected.product_id, 1))),
-          '-': manualKey(() => selected && setCart((c) => changeQuantity(c, selected.product_id, -1))),
+          '-': manualKey(() => selected && takeOut((c) => changeQuantity(c, selected.product_id, -1))),
           Delete: deleteSelected,
           ArrowUp: whenIdle(() => moveSelection(-1)),
           ArrowDown: whenIdle(() => moveSelection(1)),
@@ -299,7 +316,7 @@ export function PosPage() {
             Producto común <kbd className={styles.kbd}>Ctrl+P</kbd>
           </Button>
           {cart.lines.length > 0 && (
-            <Button icon="trash" onClick={clearCart}>
+            <Button icon="trash" onClick={() => setDialog('clear')}>
               Vaciar
             </Button>
           )}
@@ -320,8 +337,8 @@ export function PosPage() {
             lines={priced.lines}
             selectedId={selected?.product_id ?? null}
             onSelect={setSelectedId}
-            onChange={(id, delta) => setCart((c) => changeQuantity(c, id, delta))}
-            onRemove={(id) => setCart((c) => removeLine(c, id))}
+            onChange={(id, delta) => (delta < 0 ? takeOut((c) => changeQuantity(c, id, delta)) : setCart((c) => changeQuantity(c, id, delta)))}
+            onRemove={(id) => takeOut((c) => removeLine(c, id))}
           />
         )}
       </section>
@@ -396,6 +413,7 @@ export function PosPage() {
       )}
       {dialog === 'tickets' && canReturn && <DayTicketsModal onClose={() => setDialog(null)} />}
       {dialog === 'pay' && <PaymentModal total={totals.total} promos={promoOffers} canRemovePromo={can('sales.promo_remove')} onClose={() => setDialog(null)} onConfirm={closeSale} />}
+      {dialog === 'clear' && <ClearCartModal totalCents={totals.total} onConfirm={confirmClear} onClose={() => setDialog(null)} />}
       {dialog === 'discount' && canDiscount && <DiscountModal current={cart.discount} onApply={(discount) => setCart((c) => ({ ...c, discount }))} onClose={() => setDialog(null)} />}
       <ScannerModal open={dialog === 'camera'} continuous status={lastScan} onClose={() => setDialog(null)} onDetected={(code) => void addByCode(code, false)} />
     </div>
