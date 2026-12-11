@@ -147,6 +147,24 @@
   margin-bottom: 12px;
 }
 
+/* En la computadora la ventana es grande: la lista usa todo el alto con una sola barra para bajar,
+   y se ven más categorías sin tener que bajar. */
+@media (min-width: 900px) {
+  .wrap {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .cats {
+    max-height: 150px;
+  }
+
+  /* Los títulos de columna quedan pegados arriba al bajar (el cuerpo de la ventana tiene 20px de margen). */
+  .table th {
+    top: -20px;
+  }
+}
+
 .cat,
 .catOn {
   padding: 5px 10px;

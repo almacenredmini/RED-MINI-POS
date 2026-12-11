@@ -10,6 +10,11 @@
   box-shadow: var(--shadow-lg);
 }
 
+.dialog.wide {
+  width: min(1000px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+}
+
 .dialog::backdrop {
   background: rgb(0 0 0 / 0.65);
   backdrop-filter: blur(3px);

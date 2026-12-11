@@ -85,7 +85,7 @@ export function ShortagesModal({ storeId, storeName, onClose }: { storeId: strin
     .map(([name, rows]) => ({ name: name || 'Sin categoría', rows: rows.sort((x, y) => x.product.name.localeCompare(y.product.name, 'es')) }));
 
   return (
-    <Modal open title={`Lo que falta en ${storeName}`} onClose={onClose} footer={<Button variant="primary" onClick={onClose} data-autofocus>Listo</Button>}>
+    <Modal open wide title={`Lo que falta en ${storeName}`} onClose={onClose} footer={<Button variant="primary" onClick={onClose} data-autofocus>Listo</Button>}>
       <div className={styles.horizons} role="radiogroup" aria-label="Para cuántos días">
         {HORIZONS.map((h) => (
           <button key={h.value} type="button" role="radio" aria-checked={horizon === h.value} className={horizon === h.value ? styles.horizonOn : styles.horizon} onClick={() => setHorizon(h.value)}>

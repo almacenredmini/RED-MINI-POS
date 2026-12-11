@@ -8,10 +8,12 @@ interface Props {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** Ventana grande en la computadora, para listas largas. En el celular ocupa lo mismo que las demás. */
+  wide?: boolean;
 }
 
 /** Usa <dialog> nativo: foco atrapado, Esc y capa superior sin librerías. */
-export function Modal({ open, title, onClose, children, footer }: Props) {
+export function Modal({ open, title, onClose, children, footer, wide = false }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -28,7 +30,7 @@ export function Modal({ open, title, onClose, children, footer }: Props) {
   return (
     <dialog
       ref={ref}
-      className={styles.dialog}
+      className={wide ? `${styles.dialog} ${styles.wide}` : styles.dialog}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
     >
