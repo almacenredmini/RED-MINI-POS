@@ -173,6 +173,35 @@ export async function closeSession(sessionId: string, counted: number, userId: s
   return result;
 }
 
+/**
+ * El dueño cierra desde "En vivo" una caja que quedó abierta en otro dispositivo (el cajero se fue sin tocar
+ * "Salir"). Nadie cuenta el efectivo: queda "sin contar", con el esperado guardado, y lo contado se puede cargar
+ * después desde Corte. Cuando ese dispositivo sincroniza, ya no tiene caja abierta y la próxima venta abre otra.
+ */
+export async function closeSessionRemotely(sessionId: string, userId: string | null): Promise<void> {
+  const deviceId = await getDeviceId();
+  await db.transaction('rw', [db.cash_sessions, db.cash_movements, db.sales, db.payments, db.sale_returns, db.users, db.sync_queue], async () => {
+    const summary = await cashSummary(sessionId);
+    if (!summary) throw new Error('La caja no existe');
+    if (summary.session.closed_at) throw new Error('La caja ya está cerrada');
+    const who = (userId && (await db.users.get(userId))?.name) || 'Sin usuario';
+    const now = nowISO();
+    const closed: CashSession = {
+      ...summary.session,
+      closed_by: userId,
+      closed_at: now,
+      expected_cents: summary.expected,
+      counted_cents: null,
+      notes: `Cerrada a distancia por ${who} desde En vivo, sin contar el efectivo.`,
+      updated_at: now,
+      version: summary.session.version + 1,
+      updated_by_device: deviceId,
+    };
+    await db.cash_sessions.put(closed);
+    await enqueue('cash_sessions', closed.id, 'upsert', closed);
+  });
+}
+
 /** Nota del cajero después de cerrar con diferencia (por qué cree que pasó). Vacía = sin nota. */
 export async function setCloseNote(sessionId: string, notes: string): Promise<void> {
   const deviceId = await getDeviceId();
@@ -197,11 +226,11 @@ export async function correctCount(sessionId: string, counted: number, userId: s
   await db.transaction('rw', [db.cash_sessions, db.users, db.sync_queue], async () => {
     const session = await db.cash_sessions.get(sessionId);
     if (!session?.closed_at) throw new Error('La caja no está cerrada');
-    const before = session.counted_cents ?? 0;
+    const before = session.counted_cents;
     if (before === counted) throw new Error('Es el mismo monto que ya estaba');
     const who = (userId && (await db.users.get(userId))?.name) || 'Sin usuario';
     const when = new Date().toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    const line = `Corregido por ${who} el ${when}: contado ${formatMoney(before)} → ${formatMoney(counted)}. ${why}`;
+    const line = `Corregido por ${who} el ${when}: contado ${before === null ? 'sin contar' : formatMoney(before)} → ${formatMoney(counted)}. ${why}`;
     const updated: CashSession = {
       ...session,
       counted_cents: counted,

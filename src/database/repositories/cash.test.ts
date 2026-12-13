@@ -3,7 +3,7 @@ import { db } from '../db';
 import { addLine, cartTotals, EMPTY_CART } from '@/services/cart';
 import { computePayment } from '@/services/payment';
 import { uuidv7 } from '@/services/id';
-import { addCashMovement, cashSummary, closeSession, correctCount, getOpenSession } from './cash';
+import { addCashMovement, cashSummary, closeSession, closeSessionRemotely, correctCount, getOpenSession } from './cash';
 import { createSale, voidSale } from './sales';
 
 const store = { id: 'store-1', code: 'ORO' };
@@ -72,6 +72,29 @@ describe('caja por cajero', () => {
     const open = (await getOpenSession())!;
     await expect(addCashMovement({ sessionId: open.id, type: 'withdrawal', amount: 0, reason: 'x', userId: null })).rejects.toThrow('mayor a cero');
     await expect(addCashMovement({ sessionId: open.id, type: 'withdrawal', amount: 10, reason: ' ', userId: null })).rejects.toThrow('motivo');
+  });
+});
+
+describe('cerrar una caja a distancia', () => {
+  it('el dueño la cierra sin contar, guarda el esperado y después se puede cargar lo contado', async () => {
+    await db.users.add({ id: 'duenio', name: 'Joel' } as never);
+    await sell('cajero');
+    const open = (await getOpenSession())!;
+    await closeSessionRemotely(open.id, 'duenio');
+
+    const closed = (await db.cash_sessions.get(open.id))!;
+    expect(closed.closed_at).not.toBeNull();
+    expect(closed.closed_by).toBe('duenio');
+    expect(closed.expected_cents).toBe(1000);
+    expect(closed.counted_cents).toBeNull();
+    expect(closed.notes).toBe('Cerrada a distancia por Joel desde En vivo, sin contar el efectivo.');
+    expect(await getOpenSession()).toBeUndefined();
+    await expect(closeSessionRemotely(open.id, 'duenio')).rejects.toThrow('ya está cerrada');
+
+    await correctCount(open.id, 1000, 'duenio', 'Lo conté al otro día');
+    const fixed = (await db.cash_sessions.get(open.id))!;
+    expect(fixed.counted_cents).toBe(1000);
+    expect(fixed.notes!.split('\n')[1]).toMatch(/contado sin contar → /);
   });
 });
 

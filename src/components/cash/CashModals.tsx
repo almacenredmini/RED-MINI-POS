@@ -33,7 +33,8 @@ export function CashDetail({ summary }: { summary: CashSummary }) {
   const names = useUserNames();
   const { session } = summary;
   const name = (id: string | null) => (id ? (names.get(id) ?? 'Usuario borrado') : 'Sin usuario');
-  const diff = session.closed_at ? (session.counted_cents ?? 0) - (session.expected_cents ?? 0) : null;
+  const uncounted = session.closed_at !== null && session.counted_cents === null;
+  const diff = session.closed_at && !uncounted ? (session.counted_cents ?? 0) - (session.expected_cents ?? 0) : null;
 
   return (
     <div className={styles.detail}>
@@ -69,11 +70,9 @@ export function CashDetail({ summary }: { summary: CashSummary }) {
         {session.closed_at && (
           <>
             <dt>Contado</dt>
-            <dd className="num">{formatMoney(session.counted_cents ?? 0)}</dd>
+            <dd className="num">{uncounted ? 'Sin contar' : formatMoney(session.counted_cents ?? 0)}</dd>
             <dt>Diferencia</dt>
-            <dd>
-              <DifferenceBadge value={diff} />
-            </dd>
+            <dd>{uncounted ? <Badge tone="warning">Sin contar</Badge> : <DifferenceBadge value={diff} />}</dd>
           </>
         )}
       </dl>

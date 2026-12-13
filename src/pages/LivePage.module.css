@@ -17,6 +17,18 @@
   margin-bottom: 20px;
 }
 
+.error {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+/* Tarjeta de la caja y, para el dueño, el botón de cerrarla debajo. */
+.cashBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .cash {
   display: flex;
   flex-direction: column;

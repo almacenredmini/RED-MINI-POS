@@ -30,8 +30,10 @@ export interface DailyCut {
   profit: number;
   returns: SalesReport['returns'];
   voided: SalesReport['voided'];
-  /** Sólo en el corte por turno: lo que contó el cajero al cerrar (null = todavía abierta). */
+  /** Sólo en el corte por turno: lo que contó el cajero al cerrar (null = abierta, o cerrada sin contar). */
   counted?: number | null;
+  /** Sólo en el corte por turno: true si la caja ya se cerró. */
+  closed?: boolean;
 }
 
 /** `day` en formato `AAAA-MM-DD`, hora local. */
@@ -96,7 +98,7 @@ export async function shiftCut(sessionId: UUID): Promise<DailyCut | null> {
   const from = new Date(new Date(session.opened_at).getTime() - 3_600_000).toISOString();
   const movements = await db.cash_movements.where('cash_session_id').equals(sessionId).toArray();
   const cut = await buildCut(session.store_id, from, to, { sessionId }, movements, session.opening_cents);
-  return { ...cut, counted: session.counted_cents };
+  return { ...cut, counted: session.counted_cents, closed: session.closed_at !== null };
 }
 
 /** Turnos de la sucursal para elegir en Corte: los de los últimos `days` días, del más nuevo al más viejo. */

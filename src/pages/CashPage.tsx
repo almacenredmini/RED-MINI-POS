@@ -202,7 +202,7 @@ function CutView({ cut, showProfit, names }: { cut: DailyCut; showProfit: boolea
             </div>
             {cut.counted !== undefined &&
               (cut.counted === null ? (
-                <p className="muted">Turno abierto: todavía no contó la caja.</p>
+                <p className="muted">{cut.closed ? 'Caja cerrada a distancia, sin contar el efectivo. Lo contado se carga desde el historial de cajas.' : 'Turno abierto: todavía no contó la caja.'}</p>
               ) : (
                 <>
                   {line('Contó al cerrar', cut.counted)}
@@ -377,7 +377,7 @@ function CashHistory() {
                   <td className="num">{s.expected_cents !== null ? formatMoney(s.expected_cents) : ''}</td>
                   <td className="num">{s.counted_cents !== null ? formatMoney(s.counted_cents) : ''}</td>
                   <td>
-                    <DifferenceBadge value={difference(s)} />
+                    {s.closed_at && s.counted_cents === null ? <Badge tone="warning">Sin contar</Badge> : <DifferenceBadge value={difference(s)} />}
                     {s.notes && <div className="muted" style={{ whiteSpace: 'pre-line' }}>Nota: {s.notes}</div>}
                   </td>
                 </tr>

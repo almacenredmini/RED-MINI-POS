@@ -2,10 +2,13 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentStore, useDevice } from '@/contexts/DeviceContext';
+import { closeSessionRemotely } from '@/database/repositories/cash';
 import { liveFeed } from '@/database/repositories/live';
 import { CashDetailModal, useUserNames } from '@/components/cash/CashModals';
 import { SyncIndicator } from '@/components/layout/SyncIndicator';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Modal } from '@/components/ui/Modal';
 import { Card, EmptyState } from '@/components/ui/Card';
 import { Select } from '@/components/ui/Field';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -22,7 +25,25 @@ const hour = (iso: string) => new Date(iso).toLocaleTimeString('es-AR', { hour: 
 export function LivePage() {
   const store = useCurrentStore();
   const { stores } = useDevice();
-  const { canSwitchStore } = useAuth();
+  const { user, canSwitchStore } = useAuth();
+  // Cerrar una caja ajena es sólo del dueño.
+  const isOwner = user?.role === 'owner';
+  const [closing, setClosing] = useState<{ id: string; who: string; expected: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const confirmClose = async () => {
+    if (!closing) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await closeSessionRemotely(closing.id, user?.id ?? null);
+      setClosing(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo cerrar la caja');
+    } finally {
+      setBusy(false);
+    }
+  };
   const names = useUserNames();
   // El dueño arranca viendo los dos locales; un encargado, el suyo.
   const [storeId, setStoreId] = useState(canSwitchStore ? '' : store.id);
@@ -60,7 +81,8 @@ export function LivePage() {
           ) : (
             <div className={styles.cashes}>
               {feed.cashes.map((c) => (
-                <button key={c.session.id} type="button" className={styles.cash} onClick={() => setOpenId(c.session.id)}>
+                <div key={c.session.id} className={styles.cashBox}>
+                <button type="button" className={styles.cash} onClick={() => setOpenId(c.session.id)}>
                   <span className={styles.cashTop}>
                     <strong>{name(c.session.opened_by)}</strong>
                     <Badge tone="success" dot>
@@ -73,6 +95,12 @@ export function LivePage() {
                   </span>
                   <span className="muted num">Efectivo en caja {formatMoney(c.expected)}</span>
                 </button>
+                  {isOwner && (
+                    <Button size="sm" variant="ghost" onClick={() => { setError(null); setClosing({ id: c.session.id, who: name(c.session.opened_by), expected: c.expected }); }}>
+                      Cerrar caja
+                    </Button>
+                  )}
+                </div>
               ))}
             </div>
           )}
@@ -110,6 +138,31 @@ export function LivePage() {
       )}
 
       {openId && <CashDetailModal sessionId={openId} onClose={() => setOpenId(null)} />}
+      {closing && (
+        <Modal
+          open
+          title={`Cerrar la caja de ${closing.who}`}
+          onClose={() => !busy && setClosing(null)}
+          footer={
+            <>
+              <Button onClick={() => setClosing(null)} disabled={busy} data-autofocus>
+                No cerrar
+              </Button>
+              <Button variant="danger" onClick={() => void confirmClose()} disabled={busy}>
+                Cerrar caja
+              </Button>
+            </>
+          }
+        >
+          <p>
+            Tiene que haber <strong className="num">{formatMoney(closing.expected)}</strong> en efectivo.
+          </p>
+          <p className="muted">
+            Nadie cuenta el efectivo: queda como "sin contar" y lo podés cargar después desde Corte. En ese dispositivo la próxima venta abre una caja nueva.
+          </p>
+          {error && <p className={styles.error} role="alert">{error}</p>}
+        </Modal>
+      )}
     </>
   );
 }
