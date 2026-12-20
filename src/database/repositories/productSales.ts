@@ -15,7 +15,18 @@ export interface ProductSalesSummary {
   biggest: { quantity: number; occurred_at: string } | null;
   buckets: QuantityBucket[];
   /** Las compras con más unidades, de mayor a menor (máximo 5). */
-  top: { quantity: number; occurred_at: string; number: string }[];
+  top: SaleLine[];
+  /** Quién lo vendió: unidades y compras por cajero, de más a menos unidades. */
+  byUser: { userId: string | null; units: number; tickets: number }[];
+  /** Las últimas ventas del período, de la más nueva a la más vieja (máximo 20). */
+  latest: SaleLine[];
+}
+
+export interface SaleLine {
+  quantity: number;
+  occurred_at: string;
+  number: string;
+  user_id: string | null;
 }
 
 const BUCKETS: { label: string; min: number; max: number }[] = [
@@ -53,6 +64,14 @@ export async function productSales(productId: string, storeId: string | null, fr
     .filter((p) => p.quantity > 0);
 
   const units = Math.round(purchases.reduce((t, p) => t + p.quantity, 0) * 1000) / 1000;
+  const toLine = (p: (typeof purchases)[number]): SaleLine => ({ quantity: p.quantity, occurred_at: p.sale.occurred_at, number: p.sale.number, user_id: p.sale.user_id });
+  const byUser = new Map<string | null, { userId: string | null; units: number; tickets: number }>();
+  for (const p of purchases) {
+    const row = byUser.get(p.sale.user_id) ?? { userId: p.sale.user_id, units: 0, tickets: 0 };
+    row.units += p.quantity;
+    row.tickets += 1;
+    byUser.set(p.sale.user_id, row);
+  }
   const sorted = [...purchases].sort((a, b) => b.quantity - a.quantity || b.sale.occurred_at.localeCompare(a.sale.occurred_at));
   return {
     units,
@@ -60,6 +79,8 @@ export async function productSales(productId: string, storeId: string | null, fr
     average: purchases.length ? Math.round((units / purchases.length) * 10) / 10 : 0,
     biggest: sorted[0] ? { quantity: sorted[0].quantity, occurred_at: sorted[0].sale.occurred_at } : null,
     buckets: BUCKETS.map((b) => ({ label: b.label, tickets: purchases.filter((p) => p.quantity > b.min && p.quantity <= b.max).length })),
-    top: sorted.slice(0, 5).map((p) => ({ quantity: p.quantity, occurred_at: p.sale.occurred_at, number: p.sale.number })),
+    top: sorted.slice(0, 5).map(toLine),
+    byUser: [...byUser.values()].map((u) => ({ ...u, units: Math.round(u.units * 1000) / 1000 })).sort((a, b) => b.units - a.units || b.tickets - a.tickets),
+    latest: [...purchases].sort((a, b) => b.sale.occurred_at.localeCompare(a.sale.occurred_at)).slice(0, 20).map(toLine),
   };
 }

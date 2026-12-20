@@ -12,12 +12,12 @@ const line = { product_id: 'p1', name: 'Fernet', barcode: null, unit: 'unit' as 
 const other = { ...line, product_id: 'p2', name: 'Coca' };
 
 /** Ticket con `qty` del producto (y una Coca), el día `day` de noviembre. */
-async function sell(qty: number, day: number, storeId = STORE) {
+async function sell(qty: number, day: number, storeId = STORE, userId: string | null = null) {
   const cart = addLine(changeQuantity(addLine(EMPTY_CART, line), 'p1', qty - 1), other);
   const detail = await createSale({
     id: uuidv7(),
     store: { id: storeId, code: storeId === STORE ? 'ORO' : 'URI' },
-    userId: null,
+    userId,
     cart,
     payments: computePayment('cash', cartTotals(cart).total, null).payments,
   });
@@ -49,6 +49,23 @@ describe('ventas de un producto', () => {
     expect(s.top.map((t) => t.quantity)).toEqual([12, 6, 2, 1, 1]);
 
     expect((await productSales('p1', null, ...NOV)).units).toBe(72);
+  });
+
+  it('dice qué cajero lo vendió y lista las últimas ventas', async () => {
+    await sell(1, 3, STORE, 'ana');
+    await sell(4, 5, STORE, 'luis');
+    await sell(2, 9, STORE, 'ana');
+    const s = await productSales('p1', STORE, ...NOV);
+    expect(s.byUser).toEqual([
+      { userId: 'luis', units: 4, tickets: 1 },
+      { userId: 'ana', units: 3, tickets: 2 },
+    ]);
+    expect(s.latest.map((l) => [l.quantity, l.user_id])).toEqual([
+      [2, 'ana'],
+      [4, 'luis'],
+      [1, 'ana'],
+    ]);
+    expect(s.top[0]?.user_id).toBe('luis');
   });
 
   it('no cuenta anuladas y descuenta lo devuelto de ese ticket', async () => {

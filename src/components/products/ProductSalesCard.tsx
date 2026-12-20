@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '@/contexts/AuthContext';
 import { useDevice } from '@/contexts/DeviceContext';
-import { productSales } from '@/database/repositories/productSales';
+import { productSales, type SaleLine } from '@/database/repositories/productSales';
+import { useUserNames } from '@/components/cash/CashModals';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input, Select } from '@/components/ui/Field';
@@ -11,6 +12,7 @@ import styles from './ProductSalesCard.module.css';
 const toInputDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const daysAgo = (n: number) => toInputDate(new Date(Date.now() - n * 86_400_000));
 const when = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'numeric', year: '2-digit' });
+const whenTime = (iso: string) => new Date(iso).toLocaleString('es-AR', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 const qty = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 3 });
 
 const QUICK = [
@@ -26,6 +28,16 @@ export function ProductSalesCard({ productId }: { productId: string }) {
   const [from, setFrom] = useState(() => daysAgo(29));
   const [to, setTo] = useState(() => toInputDate(new Date()));
   const [storeId, setStoreId] = useState(currentStore?.id ?? '');
+  const names = useUserNames();
+  const name = (id: string | null) => (id ? (names.get(id) ?? 'Usuario borrado') : 'Sin usuario');
+  const saleRow = (t: SaleLine, date: (iso: string) => string) => (
+    <li key={t.number}>
+      <span className="num">{qty(t.quantity)} u.</span>
+      <span className="muted num">
+        {date(t.occurred_at)} · {name(t.user_id)} · ticket {t.number}
+      </span>
+    </li>
+  );
 
   const summary = useLiveQuery(() => {
     const start = new Date(`${from}T00:00:00`).toISOString();
@@ -101,17 +113,23 @@ export function ProductSalesCard({ productId }: { productId: string }) {
               ))}
             </ul>
 
-            <h3 className={styles.subtitle}>Las compras más grandes</h3>
+            <h3 className={styles.subtitle}>Quién lo vendió</h3>
             <ul className={styles.top}>
-              {summary.top.map((t) => (
-                <li key={t.number}>
-                  <span className="num">{qty(t.quantity)} u.</span>
+              {summary.byUser.map((u) => (
+                <li key={u.userId ?? 'none'}>
+                  <span>{name(u.userId)}</span>
                   <span className="muted num">
-                    {when(t.occurred_at)} · ticket {t.number}
+                    {qty(u.units)} u. · {u.tickets} {u.tickets === 1 ? 'compra' : 'compras'}
                   </span>
                 </li>
               ))}
             </ul>
+
+            <h3 className={styles.subtitle}>Las compras más grandes</h3>
+            <ul className={styles.top}>{summary.top.map((t) => saleRow(t, when))}</ul>
+
+            <h3 className={styles.subtitle}>Últimas ventas</h3>
+            <ul className={styles.top}>{summary.latest.map((t) => saleRow(t, whenTime))}</ul>
           </>
         )
       )}
