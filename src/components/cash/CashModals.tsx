@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
-import { CASH_TOLERANCE_CENTS, diffText, withinTolerance } from '@/services/cashDiff';
+import { diffText, withinTolerance } from '@/services/cashDiff';
 import { centsToInput, formatMoney, parseMoney } from '@/services/money';
 import { PAYMENT_LABELS } from '@/services/payment';
 import type { CashSession, Payment } from '@/types/domain';
@@ -276,10 +276,9 @@ export function CloseCashModal({
         }
       >
         <div className={styles.result}>
-          {result.difference === 0 ? (
-            <p className={styles.ok}>Caja cerrada. No hay diferencia.</p>
-          ) : withinTolerance(result.difference) ? (
-            <p className={styles.ok}>Caja cerrada. La diferencia está dentro de la tolerancia de {formatMoney(CASH_TOLERANCE_CENTS)}.</p>
+          {/* Justa o dentro de la tolerancia se ve igual: el cajero no sabe si quedó un poco arriba o abajo. */}
+          {withinTolerance(result.difference) ? (
+            <p className={styles.ok}>Caja cerrada.</p>
           ) : (
             <>
               <p className={styles.bad}>Tenés una diferencia de caja.</p>
