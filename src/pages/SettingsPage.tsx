@@ -4,6 +4,9 @@ import { useDevice } from '@/contexts/DeviceContext';
 import { useToast } from '@/contexts/ToastContext';
 import { Card } from '@/components/ui/Card';
 import { SyncCard } from '@/components/sync/SyncCard';
+import { DevicesCard } from '@/components/sync/DevicesCard';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { getSyncConfig } from '@/services/sync/config';
 import { Field, Input, Select } from '@/components/ui/Field';
 import { Badge } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -25,6 +28,8 @@ export function SettingsPage() {
   const [theme, setTheme] = useState<Theme>(getTheme);
   const [storage, setStorage] = useState<Awaited<ReturnType<typeof getStorageEstimate>>>(null);
 
+  const linked = useLiveQuery(async () => (await getSyncConfig()) !== undefined, [], false);
+
   const refreshStorage = () => void getStorageEstimate().then(setStorage);
   useEffect(refreshStorage, []);
 
@@ -43,6 +48,7 @@ export function SettingsPage() {
           </Card>
         )}
         <SyncCard />
+        {user?.role === 'owner' && linked && <DevicesCard />}
         {user?.role === 'owner' && <BackupCard />}
         <Card title="Sucursal">
           <Field label="Este dispositivo opera en" hint={canSwitchStore ? 'Cambiarlo afecta dónde se registran ventas y stock.' : 'Este usuario o este dispositivo está fijo en esta sucursal.'}>

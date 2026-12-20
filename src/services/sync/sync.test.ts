@@ -22,7 +22,8 @@ import { uuidv7 } from '@/services/id';
 import { computePayment } from '@/services/payment';
 import { CURSOR_KEY } from './config';
 import { requeueErrors, syncWith } from './engine';
-import { SyncAuthError, type PullPage, type PushOp, type PushResult, type StoreStockRow, type SyncTransport } from './transport';
+import { afterWipe, getDeviceStatus } from './device';
+import { SyncAuthError, type DeviceRow, type DeviceStatus, type PullPage, type PushOp, type PushResult, type StoreStockRow, type SyncTransport } from './transport';
 
 const MIGRATIONS = import.meta.glob('/supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
@@ -48,6 +49,10 @@ const transport: SyncTransport = {
   push: (deviceId: string, ops: PushOp[]) => asRole<PushResult[]>('authenticated', MEMBER, 'select sync_push($1::uuid, $2::jsonb) as r', [deviceId, ops]),
   pull: (cursor: number, storeId: string | null, limit: number) => asRole<PullPage>('authenticated', MEMBER, 'select sync_pull($1::bigint, $2::uuid, $3::int) as r', [cursor, storeId, limit]),
   stockByStore: () => asRole<StoreStockRow[]>('authenticated', MEMBER, 'select stock_by_store() as r', []),
+  checkIn: (i) => asRole<DeviceStatus>('authenticated', MEMBER, 'select device_checkin($1::uuid, $2, $3::uuid, $4, $5::uuid) as r', [i.id, i.label, i.user_id, i.user_name, i.store_id]),
+  deviceWiped: (id: string) => asRole<null>('authenticated', MEMBER, 'select device_wiped($1::uuid)::text as r', [id]).then(() => undefined),
+  listDevices: () => asRole<DeviceRow[]>('authenticated', MEMBER, 'select device_list() as r', []),
+  setDeviceStatus: (id: string, status: DeviceStatus, by: string) => asRole<null>('authenticated', MEMBER, 'select device_set_status($1::uuid, $2, $3)::text as r', [id, status, by]).then(() => undefined),
 };
 
 async function resetServer() {
@@ -649,5 +654,72 @@ describe('otras operaciones', () => {
     await newDevice();
     await sync(ORO.id);
     expect(await listProductPromos(ORO.id, p.id, '2026-11-17')).toMatchObject([{ unit_price_cents: 1800, min_qty: 3, max_qty: 6.5, valid_until: '2099-12-31' }]);
+  });
+});
+
+describe('dispositivos', () => {
+  it('cada dispositivo se anota al sincronizar y el dueño lo ve en la lista', async () => {
+    await sync();
+    const id = await getDeviceId();
+    const list = await transport.listDevices!();
+    expect(list.map((d) => d.id)).toEqual([id]);
+    expect(list[0]!.status).toBe('active');
+  });
+
+  it('desactivado: sube lo vendido, no baja nada nuevo y queda bloqueado hasta activarlo', async () => {
+    const p = await saveProduct(base);
+    await sync();
+    const phone = await getDeviceId();
+
+    await transport.setDeviceStatus!(phone, 'disabled', 'Dueño');
+    await registerManualMovement({ kind: 'entry', storeId: ORO.id, product: p, quantity: 10, reason: '', userId: null });
+    await sync();
+    expect(await db.sync_queue.count()).toBe(0);
+    expect(await serverStock(ORO.id, p.id)).toBe(10);
+    expect(await getDeviceStatus()).toBe('disabled');
+    const phoneDb = await saveDevice();
+
+    // Lo que carga otro dispositivo no le llega mientras esté desactivado.
+    await newDevice();
+    await sync();
+    const otro = await saveProduct({ ...base, name: 'Coca', barcodes: ['222'] });
+    await sync();
+    await loadDevice(phoneDb);
+    await sync();
+    expect(await db.products.get(otro.id)).toBeUndefined();
+
+    await transport.setDeviceStatus!(phone, 'active', 'Dueño');
+    await sync();
+    expect(await getDeviceStatus()).toBe('active');
+    expect(await db.products.get(otro.id)).toBeDefined();
+  });
+
+  it('bloqueado: sube lo pendiente y después borra todos los datos', async () => {
+    const p = await saveProduct(base);
+    await sync();
+    const phone = await getDeviceId();
+    await transport.setDeviceStatus!(phone, 'wipe', 'Dueño');
+    await registerManualMovement({ kind: 'entry', storeId: ORO.id, product: p, quantity: 5, reason: '', userId: null });
+
+    let reloaded = false;
+    const original = afterWipe.reload;
+    afterWipe.reload = () => {
+      reloaded = true;
+    };
+    try {
+      await sync();
+    } finally {
+      afterWipe.reload = original;
+    }
+    expect(reloaded).toBe(true);
+    expect(await serverStock(ORO.id, p.id)).toBe(5);
+    const list = await transport.listDevices!();
+    expect(list.find((d) => d.id === phone)?.status).toBe('wiped');
+    await db.open();
+    expect(await db.products.count()).toBe(0);
+
+    // Ya borrado no se puede volver a activar con el mismo id.
+    await transport.setDeviceStatus!(phone, 'active', 'Dueño');
+    expect((await transport.listDevices!()).find((d) => d.id === phone)?.status).toBe('wiped');
   });
 });

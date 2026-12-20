@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
+import { DISABLED_MESSAGE, useAuth } from '@/contexts/AuthContext';
+import { WIPED_FLAG } from '@/services/sync/device';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { Logo } from '@/components/ui/Logo';
@@ -8,7 +9,22 @@ import styles from './LoginPage.module.css';
 const MASK_SUPPORTED = typeof CSS !== 'undefined' && CSS.supports('-webkit-text-security', 'disc');
 
 export function LoginPage() {
-  const { login, insecure } = useAuth();
+  const { login, insecure, disabled } = useAuth();
+  const [wiped, setWiped] = useState(() => {
+    try {
+      return localStorage.getItem(WIPED_FLAG) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const dismissWiped = () => {
+    try {
+      localStorage.removeItem(WIPED_FLAG);
+    } catch {
+      // Nada que borrar.
+    }
+    setWiped(false);
+  };
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +57,13 @@ export function LoginPage() {
         <h1>Ingresar</h1>
         {insecure ? (
           <p className={styles.error}>Esta dirección no es segura. Abrí la app por HTTPS o desde localhost para poder ingresar.</p>
+        ) : disabled ? (
+          <p className={styles.error} role="alert">{DISABLED_MESSAGE}</p>
+        ) : wiped ? (
+          <>
+            <p className={styles.error} role="alert">El dueño bloqueó este dispositivo y se borraron todos los datos de la app.</p>
+            <Button block onClick={dismissWiped}>Entendido</Button>
+          </>
         ) : (
           <>
             <Field label="Usuario">

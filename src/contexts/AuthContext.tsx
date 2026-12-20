@@ -7,6 +7,7 @@ import { getOpenSession } from '@/database/repositories/cash';
 import { seedAdminIfEmpty } from '@/database/seed';
 import { hasPermission, type PermissionKey } from '@/services/permissions';
 import { getSyncConfig } from '@/services/sync/config';
+import { getDeviceStatus } from '@/services/sync/device';
 import type { User } from '@/types/domain';
 import { START_ROUTE } from '@/startOnPos';
 
@@ -21,7 +22,11 @@ interface AuthState {
   logout: () => void;
   can: (key: PermissionKey) => boolean;
   canSwitchStore: boolean;
+  /** El dueño desactivó este dispositivo: nadie puede entrar hasta que lo vuelva a activar. */
+  disabled: boolean;
 }
+
+export const DISABLED_MESSAGE = 'Este dispositivo está desactivado. Pedile al dueño que lo vuelva a activar.';
 
 const AuthContext = createContext<AuthState | null>(null);
 
@@ -74,6 +79,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [live]);
   const restoring = userId !== null && user === null;
 
+  // Desactivado a distancia: se cierra la sesión apenas llega el aviso, aunque esté en medio de algo.
+  const disabled = useLiveQuery(async () => (await getDeviceStatus()) === 'disabled', [], false);
+  useEffect(() => {
+    if (!disabled) return;
+    writeSession(null);
+    setUserId(null);
+    setUser(null);
+  }, [disabled]);
+
   // Un usuario con sucursal fija siempre trabaja en esa, sin importar qué dejó elegido el anterior.
   const scopeStore = useLiveQuery(async () => (await getSyncConfig())?.scope_store_id ?? null, [], null);
   const fixedStore = user?.store_id ?? scopeStore;
@@ -82,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [fixedStore, currentStore?.id, stores, selectStore]);
 
   const login = useCallback(async (username: string, password: string) => {
+    if ((await getDeviceStatus()) === 'disabled') return DISABLED_MESSAGE;
     const found = await authenticate(username, password);
     if (!found) return 'Usuario o contraseña incorrectos';
     // Con la caja de otro cajero abierta sólo puede entrar quien administra cajas (dueño y encargados):
@@ -108,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const can = useCallback((key: PermissionKey) => (user ? hasPermission(user, key) : false), [user]);
 
   const canSwitchStore = user !== null && user.store_id === null && user.role !== 'employee' && scopeStore === null;
-  const value = useMemo(() => ({ user, restoring, insecure, login, logout, can, canSwitchStore }), [user, restoring, insecure, login, logout, can, canSwitchStore]);
+  const value = useMemo(() => ({ user, restoring, insecure, login, logout, can, canSwitchStore, disabled }), [user, restoring, insecure, login, logout, can, canSwitchStore, disabled]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

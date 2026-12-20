@@ -1,5 +1,5 @@
 import { normalizeProjectUrl } from './config';
-import { SyncAuthError, SyncNetworkError, type PullPage, type PushOp, type PushResult, type StoreStockRow, type SyncTransport } from './transport';
+import { SyncAuthError, SyncNetworkError, type DeviceRow, type DeviceStatus, type PullPage, type PushOp, type PushResult, type StoreStockRow, type SyncTransport } from './transport';
 
 export interface SupabaseSession {
   access_token: string;
@@ -80,5 +80,9 @@ export function createSupabaseTransport(connection: SupabaseConnection, initial:
     push: (deviceId: string, ops: PushOp[]) => rpc<PushResult[]>('sync_push', { p_device: deviceId, p_ops: ops }),
     pull: (cursor: number, storeId: string | null, limit: number) => rpc<PullPage>('sync_pull', { p_cursor: cursor, p_store: storeId, p_limit: limit }),
     stockByStore: () => rpc<StoreStockRow[]>('stock_by_store', {}),
+    checkIn: (info) => rpc<DeviceStatus>('device_checkin', { p_id: info.id, p_label: info.label, p_user_id: info.user_id, p_user_name: info.user_name, p_store: info.store_id }),
+    deviceWiped: (deviceId: string) => rpc<boolean>('device_wiped', { p_id: deviceId }).then(() => undefined),
+    listDevices: () => rpc<DeviceRow[]>('device_list', {}),
+    setDeviceStatus: (deviceId: string, status: DeviceStatus, by: string) => rpc<boolean>('device_set_status', { p_id: deviceId, p_status: status, p_by: by }).then(() => undefined),
   };
 }

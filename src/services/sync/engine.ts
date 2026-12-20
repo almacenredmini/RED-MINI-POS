@@ -3,6 +3,7 @@ import { getDeviceId, getMeta, setMeta } from '@/database/meta';
 import { OTHER_STOCK_KEY } from '@/database/repositories/otherStock';
 import { nowISO } from '@/services/id';
 import { applyRemoteChanges } from './applyRemote';
+import { checkIn, wipeThisDevice } from './device';
 import { CURSOR_KEY, getSyncConfig, LAST_SYNC_KEY, updateSession } from './config';
 import { createSupabaseTransport } from './supabase';
 import { SyncAuthError, SyncNetworkError, type SyncTransport } from './transport';
@@ -85,7 +86,12 @@ export async function requeueErrors(): Promise<void> {
 export async function syncWith(transport: SyncTransport, storeId: string | null): Promise<void> {
   const deviceId = await getDeviceId();
   await requeueInFlight();
+  // Lo que se vendió acá sube siempre, aunque el dispositivo esté desactivado o por borrarse.
   await pushAll(transport, deviceId);
+  const device = await checkIn(transport, deviceId);
+  if (device === 'wipe') return wipeThisDevice(transport, deviceId);
+  // Desactivado no baja nada nuevo: los datos que tiene quedan, pero no se actualizan.
+  if (device === 'disabled') return;
   await pullAll(transport, storeId);
   await setMeta(LAST_SYNC_KEY, nowISO());
   await refreshOtherStock(transport);

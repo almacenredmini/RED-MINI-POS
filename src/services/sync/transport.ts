@@ -34,6 +34,31 @@ export interface SyncTransport {
   pull(cursor: number, storeId: string | null, limit: number): Promise<PullPage>;
   /** Stock mayor a 0 de todas las sucursales, para avisar si lo que falta acá hay en otro local. */
   stockByStore?(): Promise<StoreStockRow[]>;
+  /** Anota el dispositivo y devuelve si puede seguir, está desactivado o hay que borrarlo. */
+  checkIn?(info: DeviceInfo): Promise<DeviceStatus>;
+  deviceWiped?(deviceId: string): Promise<void>;
+  listDevices?(): Promise<DeviceRow[]>;
+  setDeviceStatus?(deviceId: string, status: DeviceStatus, by: string): Promise<void>;
+}
+
+/** active: funciona; disabled: nadie puede entrar y los datos quedan; wipe: se borra todo al conectarse. */
+export type DeviceStatus = 'active' | 'disabled' | 'wipe';
+
+export interface DeviceInfo {
+  id: string;
+  label: string;
+  user_id: string | null;
+  user_name: string | null;
+  store_id: string | null;
+}
+
+export interface DeviceRow extends DeviceInfo {
+  /** wiped: ya se borró y no se puede volver a usar con este id. */
+  status: DeviceStatus | 'wiped';
+  status_by: string | null;
+  status_at: string | null;
+  first_seen_at: string;
+  last_seen_at: string;
 }
 
 export interface StoreStockRow {
