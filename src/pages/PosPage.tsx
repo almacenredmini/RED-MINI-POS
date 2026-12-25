@@ -68,6 +68,19 @@ export function PosPage() {
   const [code, setCode] = useState('');
   const [searchText, setSearchText] = useState('');
   const box = useRef<HTMLInputElement>(null);
+  // En el celular el total queda fijo abajo y tapa el final de la lista: se deja lugar según lo que mide.
+  const page = useRef<HTMLDivElement>(null);
+  const summary = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = summary.current;
+    if (!el) return;
+    const fit = () => page.current?.style.setProperty('--summary-h', `${el.offsetHeight}px`);
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   /** Vuelve al recuadro salvo que haya un diálogo abierto o el usuario esté en otro campo. */
   const focusBox = useCallback(() => {
@@ -285,7 +298,7 @@ export function PosPage() {
   );
 
   return (
-    <div className={styles.pos}>
+    <div className={styles.pos} ref={page}>
       <section className={styles.cart}>
         <Input
           ref={box}
@@ -343,7 +356,7 @@ export function PosPage() {
         )}
       </section>
 
-      <aside className={styles.summary}>
+      <aside className={styles.summary} ref={summary}>
         {totals.discount > 0 && (
           <>
             <div className={`${styles.summaryRow} num`}>

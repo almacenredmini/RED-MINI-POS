@@ -2,7 +2,8 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding-bottom: 170px;
+  /* Lo que mide el total fijo de abajo, así el último producto se puede subir por encima. */
+  padding-bottom: calc(var(--summary-h, 300px) + 16px);
 }
 
 .cart {
