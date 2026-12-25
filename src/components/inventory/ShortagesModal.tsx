@@ -1,8 +1,11 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { listCategories } from '@/database/repositories/categories';
 import { horizonDays, listShortages, type Horizon, type Shortage } from '@/database/repositories/minStock';
-import type { StockElsewhere } from '@/database/repositories/otherStock';
+import { OTHER_STOCK_KEY, type OtherStockSnapshot, type StockElsewhere } from '@/database/repositories/otherStock';
+import { getMeta } from '@/database/meta';
+import { getSyncConfig } from '@/services/sync/config';
+import { refreshOtherStockNow } from '@/services/sync/engine';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import styles from './ShortagesModal.module.css';
@@ -50,10 +53,33 @@ const listDays = (days: Date[], fmt: (d: Date) => string) => {
  * Todo lo que falta para cubrir hoy, mañana, 3 o 5 días: lo que se vendió esos mismos días la semana pasada,
  * lo que hay y la compra sugerida.
  */
+/** "recién", "hace 12 min", "hace 3 h" o la fecha. */
+function ago(iso: string): string {
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 2) return 'recién';
+  if (min < 60) return `hace ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `hace ${h} h`;
+  return `el ${new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' })}`;
+}
+
 export function ShortagesModal({ storeId, storeName, onClose }: { storeId: string; storeName: string; onClose: () => void }) {
   const [horizon, setHorizon] = useState<Horizon>(0);
   const items = useLiveQuery(() => listShortages(storeId, horizon), [storeId, horizon]);
   const categories = useLiveQuery(listCategories, [], []);
+  // El stock de los otros locales se pide al abrir (si tiene más de 5 minutos) y con el botón Actualizar.
+  const linked = useLiveQuery(async () => (await getSyncConfig()) !== undefined, [], false);
+  const otherAt = useLiveQuery(async () => (await getMeta<OtherStockSnapshot>(OTHER_STOCK_KEY))?.at ?? null, [], null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const refreshOther = async (maxAgeMs: number) => {
+    setRefreshing(true);
+    setRefreshFailed(!(await refreshOtherStockNow(maxAgeMs)));
+    setRefreshing(false);
+  };
+  useEffect(() => {
+    void refreshOther(5 * 60_000);
+  }, []);
   // Vacío = todas las categorías.
   const [cats, setCats] = useState<Set<string>>(loadCats);
   const toggleCat = (id: string | null) => {
@@ -86,6 +112,17 @@ export function ShortagesModal({ storeId, storeName, onClose }: { storeId: strin
 
   return (
     <Modal open wide title={`Lo que falta en ${storeName}`} onClose={onClose} footer={<Button variant="primary" onClick={onClose} data-autofocus>Listo</Button>}>
+      {linked && (
+        <div className={styles.otherStock}>
+          <span className="muted">
+            {refreshing ? 'Trayendo el stock de los otros locales…' : refreshFailed ? 'No se pudo traer el stock de los otros locales.' : 'Stock de los otros locales'}
+            {!refreshing && otherAt && ` · actualizado ${ago(otherAt)}`}
+          </span>
+          <Button size="sm" variant="ghost" disabled={refreshing} onClick={() => void refreshOther(0)}>
+            Actualizar
+          </Button>
+        </div>
+      )}
       <div className={styles.horizons} role="radiogroup" aria-label="Para cuántos días">
         {HORIZONS.map((h) => (
           <button key={h.value} type="button" role="radio" aria-checked={horizon === h.value} className={horizon === h.value ? styles.horizonOn : styles.horizon} onClick={() => setHorizon(h.value)}>

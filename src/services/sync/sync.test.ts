@@ -481,6 +481,19 @@ describe('mayorista', () => {
 });
 
 describe('stock en el otro local', () => {
+  it('se pide cada tanto y no en cada sincronización, para no gastar datos', async () => {
+    let calls = 0;
+    const counting: SyncTransport = { ...transport, stockByStore: () => (calls++, transport.stockByStore!()) };
+    await syncWith(counting, ORO.id);
+    await syncWith(counting, ORO.id);
+    await syncWith(counting, ORO.id);
+    expect(calls).toBe(1);
+    // Pasado el rato, se vuelve a pedir.
+    await setMeta('stock_by_store', { at: new Date(Date.now() - 61 * 60_000).toISOString(), rows: [] });
+    await syncWith(counting, ORO.id);
+    expect(calls).toBe(2);
+  });
+
   it('si falta acá y en el otro local hay, la lista lo avisa', async () => {
     const p = await saveProduct({ ...base, auto_min_stock: false, min_stock: 6 });
     await registerManualMovement({ kind: 'entry', storeId: URI.id, product: p, quantity: 14, reason: '', userId: null });

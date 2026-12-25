@@ -1,6 +1,6 @@
 import { db } from '@/database/db';
 import { getDeviceId, getMeta, setMeta } from '@/database/meta';
-import { OTHER_STOCK_KEY } from '@/database/repositories/otherStock';
+import { OTHER_STOCK_KEY, type OtherStockSnapshot } from '@/database/repositories/otherStock';
 import { nowISO } from '@/services/id';
 import { applyRemoteChanges } from './applyRemote';
 import { checkIn, wipeThisDevice } from './device';
@@ -10,6 +10,12 @@ import { SyncAuthError, SyncNetworkError, type SyncTransport } from './transport
 
 const PUSH_BATCH = 200;
 const PULL_PAGE = 500;
+/**
+ * El stock de todas las sucursales es la respuesta más pesada y sólo sirve para avisos:
+ * pedirlo en cada sincronización (cada 10 segundos) consumía casi todo el tráfico del plan gratis de Supabase.
+ * Solo se pide una vez por hora; al abrir "Lo que falta" se pide al momento (ver refreshOtherStockNow).
+ */
+const OTHER_STOCK_EVERY_MS = 60 * 60_000;
 
 export type SyncState = 'off' | 'idle' | 'syncing' | 'offline' | 'auth_error' | 'error';
 
@@ -101,14 +107,28 @@ export async function syncWith(transport: SyncTransport, storeId: string | null)
  * Guarda el stock de todas las sucursales que manda el servidor. Es sólo para avisos:
  * si falla (sin la migración 0028, sin red) se deja lo último que había y la sincronización sigue igual.
  */
-async function refreshOtherStock(transport: SyncTransport): Promise<void> {
-  if (!transport.stockByStore) return;
+async function refreshOtherStock(transport: SyncTransport, maxAgeMs = OTHER_STOCK_EVERY_MS): Promise<boolean> {
+  if (!transport.stockByStore) return false;
+  const last = await getMeta<OtherStockSnapshot>(OTHER_STOCK_KEY);
+  if (last && Date.now() - new Date(last.at).getTime() < maxAgeMs) return true;
   try {
     const rows = await transport.stockByStore();
     await setMeta(OTHER_STOCK_KEY, { at: nowISO(), rows: rows.map((r) => ({ ...r, quantity: Number(r.quantity) })) });
+    return true;
   } catch (e) {
     console.warn('No se pudo traer el stock de las otras sucursales', e);
+    return false;
   }
+}
+
+/**
+ * Trae ya el stock de las otras sucursales si lo que hay es más viejo que maxAgeMs (0 = siempre).
+ * Devuelve false si no se pudo (sin vincular o sin Internet): queda lo último que había.
+ */
+export async function refreshOtherStockNow(maxAgeMs = 0): Promise<boolean> {
+  const config = await getSyncConfig();
+  if (!config) return false;
+  return refreshOtherStock(createSupabaseTransport(config, config.session, updateSession), maxAgeMs);
 }
 
 let running = false;
